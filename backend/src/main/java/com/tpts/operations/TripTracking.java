@@ -30,8 +30,12 @@ public class TripTracking {
         this.messages = messages;
     }
 
-    public record Position(Double latitude, Double longitude, OffsetDateTime recorded_at, OffsetDateTime received_at, boolean stale) {}
-    record PositionUpdated(UUID tripId) {}
+    public record Position(Double latitude, Double longitude, OffsetDateTime recorded_at, OffsetDateTime received_at,
+            boolean stale) {
+    }
+
+    record PositionUpdated(UUID tripId) {
+    }
 
     public Position position(Jwt jwt, UUID id) {
         var profile = profiles.current(jwt);
@@ -44,8 +48,8 @@ public class TripTracking {
                     :role = 'ADMIN' or (:role = 'DRIVER' and t.driver_id = :user)
                     or (:role = 'PASSENGER' and
                 """ + ELIGIBLE + "))").param("id", id).param("role", profile.role()).param("user", profile.id())
-                .query(Position.class).optional().orElseThrow(() ->
-                    new ResponseStatusException(HttpStatus.FORBIDDEN, "Trip is unavailable to this account"));
+                .query(Position.class).optional().orElseThrow(
+                        () -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Trip is unavailable to this account"));
     }
 
     @Scheduled(cron = "${app.gps.cleanup-cron:0 12 3 * * *}", zone = "Asia/Kolkata")

@@ -45,11 +45,10 @@ Supabase authenticates users. The API validates each JWT and loads the enabled a
 
 ## Configuration
 
-Copy the example files and set values locally.
+Copy the frontend example and set only browser-safe values locally.
 
 ```powershell
 Copy-Item frontend/.env.example frontend/.env.local
-Copy-Item .env.example .env
 ```
 
 Frontend variables:
@@ -74,7 +73,10 @@ Backend variables:
 | `SUPABASE_STORAGE_KEY` | Backend-only Storage secret |
 | `APP_API_DOCS_ENABLED` | Set to `true` to expose Swagger UI |
 
-Environment files are ignored by Git. Commit only the provided examples.
+Environment files are ignored by Git. Commit only the provided examples. The backend does not load arbitrary
+`.env` files itself. On Windows, `scripts/start-backend.ps1` explicitly loads the non-secret values from
+`.env.local` (or `.env.example` when the local file is absent), securely prompts for the database password and
+Storage secret, and passes them only to the Maven child process.
 
 ## Database setup
 
@@ -104,11 +106,22 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Start the API in another terminal:
+Start the API in another PowerShell terminal. The launcher prompts for both backend secrets without echoing or
+storing them:
 
 ```powershell
-mvn -f backend/pom.xml spring-boot:run
+powershell -NoProfile -File scripts/start-backend.ps1
 ```
+
+To run read-only checks against the hosted database, Auth JWKS and private Storage bucket before starting:
+
+```powershell
+powershell -NoProfile -File scripts/start-backend.ps1 -VerifyHosted
+```
+
+Use `-VerificationOnly` to run those checks and exit. The public health endpoint is a liveness check; it is not
+proof of database connectivity. The hosted verification opens a real JDBC connection and checks the effective
+runtime-role privileges.
 
 The frontend is available at `http://localhost:5173`. The API health endpoint is `http://localhost:8080/api/health`.
 
@@ -132,7 +145,7 @@ The integration workflow covers authentication rules, driver approval, applicati
 
 ## Docker
 
-Set backend values in `.env`, then run:
+Set backend values in process environment variables or an untracked `.env` file, then run:
 
 ```powershell
 docker compose up --build
@@ -170,3 +183,7 @@ Important endpoints include:
 - Exact CORS origin configuration
 
 Never commit database passwords, service keys, bearer tokens or populated environment files.
+
+The default hosted example uses `sslmode=require`, which encrypts the JDBC connection. For certificate and
+hostname verification, download the project CA certificate from Supabase Database Settings and change the JDBC
+query to `sslmode=verify-full&sslrootcert=C:/path/to/prod-ca-2021.crt`.

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ApiErrors {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail conflict(DataIntegrityViolationException exception) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "The record is duplicated or conflicts with another record.");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "The record is duplicated or conflicts with another record.");
     }
 }

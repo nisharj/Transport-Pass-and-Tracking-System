@@ -29,7 +29,8 @@ public class PassController {
     @GetMapping("/routes")
     Object routes(@AuthenticationPrincipal Jwt jwt) {
         profiles.current(jwt);
-        return db.sql("select id, code, name from transport.routes where active order by code limit 200").query().listOfRows();
+        return db.sql("select id, code, name from transport.routes where active order by code limit 200").query()
+                .listOfRows();
     }
 
     @GetMapping("/routes/{id}/stops")
@@ -42,9 +43,14 @@ public class PassController {
                 """).param("id", id).query().listOfRows();
     }
 
-    public record Application(UUID routeId, UUID stopId, LocalDate validFrom, LocalDate validUntil) {}
-    public record Review(Integer feeMinor, String reason) {}
-    public record Payment(UUID applicationId, String reference) {}
+    public record Application(UUID routeId, UUID stopId, LocalDate validFrom, LocalDate validUntil) {
+    }
+
+    public record Review(Integer feeMinor, String reason) {
+    }
+
+    public record Payment(UUID applicationId, String reference) {
+    }
 
     @PostMapping("/pass-applications")
     @ResponseStatus(HttpStatus.CREATED)
@@ -54,7 +60,8 @@ public class PassController {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
         if (input.routeId() == null || input.stopId() == null || input.validFrom() == null || input.validUntil() == null
                 || input.validFrom().isBefore(today) || input.validFrom().isAfter(today.plusDays(365))
-                || input.validUntil().isBefore(input.validFrom()) || input.validUntil().isAfter(input.validFrom().plusDays(365))) {
+                || input.validUntil().isBefore(input.validFrom())
+                || input.validUntil().isAfter(input.validFrom().plusDays(365))) {
             throw bad("Select a route, stop and valid dates");
         }
         return db.sql("""
@@ -71,22 +78,26 @@ public class PassController {
     Object applications(@AuthenticationPrincipal Jwt jwt) {
         var profile = profiles.current(jwt);
         profile.require("PASSENGER");
-        return db.sql("""
-                select a.id, r.name as route, s.name as stop, a.valid_from, a.valid_until, a.status, a.fee_minor, a.review_reason
-                from transport.applications a join transport.routes r on r.id = a.route_id
-                join transport.stops s on s.id = a.stop_id where a.passenger_id = :id order by a.created_at desc limit 100
-                """).param("id", profile.id()).query().listOfRows();
+        return db
+                .sql("""
+                        select a.id, r.name as route, s.name as stop, a.valid_from, a.valid_until, a.status, a.fee_minor, a.review_reason
+                        from transport.applications a join transport.routes r on r.id = a.route_id
+                        join transport.stops s on s.id = a.stop_id where a.passenger_id = :id order by a.created_at desc limit 100
+                        """)
+                .param("id", profile.id()).query().listOfRows();
     }
 
     @GetMapping("/admin/applications")
     Object inbox(@AuthenticationPrincipal Jwt jwt) {
         profiles.current(jwt).require("ADMIN");
-        return db.sql("""
-                select a.id, p.display_name as passenger, r.name as route, s.name as stop, a.valid_from, a.valid_until, a.status, a.fee_minor
-                from transport.applications a join public.profiles p on p.id = a.passenger_id
-                join transport.routes r on r.id = a.route_id join transport.stops s on s.id = a.stop_id
-                order by (a.status = 'SUBMITTED') desc, a.created_at desc limit 100
-                """).query().listOfRows();
+        return db
+                .sql("""
+                        select a.id, p.display_name as passenger, r.name as route, s.name as stop, a.valid_from, a.valid_until, a.status, a.fee_minor
+                        from transport.applications a join public.profiles p on p.id = a.passenger_id
+                        join transport.routes r on r.id = a.route_id join transport.stops s on s.id = a.stop_id
+                        order by (a.status = 'SUBMITTED') desc, a.created_at desc limit 100
+                        """)
+                .query().listOfRows();
     }
 
     @PostMapping("/admin/applications/{id}/approve")
@@ -108,7 +119,8 @@ public class PassController {
             issue(id);
         }
         record(profile.id(), "APPLICATION_" + next, id, passenger,
-                review.feeMinor() == 0 ? "Your transport pass is ready." : "Your application was approved. Submit your payment reference.");
+                review.feeMinor() == 0 ? "Your transport pass is ready."
+                        : "Your application was approved. Submit your payment reference.");
     }
 
     @PostMapping("/admin/applications/{id}/reject")
@@ -124,7 +136,8 @@ public class PassController {
                 where id = :id and status = 'SUBMITTED' returning passenger_id
                 """).param("reason", review.reason().trim()).param("id", id).query(UUID.class).optional()
                 .orElseThrow(() -> conflict("Application is not available for review"));
-        record(profile.id(), "APPLICATION_REJECTED", id, passenger, "Your application was rejected. Review the reason in Applications.");
+        record(profile.id(), "APPLICATION_REJECTED", id, passenger,
+                "Your application was rejected. Review the reason in Applications.");
     }
 
     @PostMapping("/payments")
@@ -181,10 +194,12 @@ public class PassController {
                 """).param("next", next).param("id", id).query(UUID.class).optional()
                 .orElseThrow(() -> conflict("Payment is not available for review"));
         if (approved) {
-            int updated = db.sql("""
-                    update transport.applications set status = 'APPROVED'
-                    where id = :id and status = 'PAYMENT_PENDING' and valid_until >= (now() at time zone 'Asia/Kolkata')::date
-                    """).param("id", application).update();
+            int updated = db
+                    .sql("""
+                            update transport.applications set status = 'APPROVED'
+                            where id = :id and status = 'PAYMENT_PENDING' and valid_until >= (now() at time zone 'Asia/Kolkata')::date
+                            """)
+                    .param("id", application).update();
             if (updated != 1) {
                 throw conflict("Application has expired or is no longer awaiting payment");
             }
@@ -193,7 +208,8 @@ public class PassController {
         UUID passenger = db.sql("select passenger_id from transport.applications where id = :id")
                 .param("id", application).query(UUID.class).single();
         record(profile.id(), "PAYMENT_" + next, id, passenger,
-                approved ? "Payment verified. Your pass is ready." : "Payment rejected. Check the reference and resubmit.");
+                approved ? "Payment verified. Your pass is ready."
+                        : "Payment rejected. Check the reference and resubmit.");
     }
 
     @GetMapping("/passes/me")
@@ -263,7 +279,8 @@ public class PassController {
     static String tokenHash(String token) {
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256");
-            return java.util.HexFormat.of().formatHex(digest.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            return java.util.HexFormat.of()
+                    .formatHex(digest.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         } catch (java.security.NoSuchAlgorithmException exception) {
             throw new IllegalStateException(exception);
         }

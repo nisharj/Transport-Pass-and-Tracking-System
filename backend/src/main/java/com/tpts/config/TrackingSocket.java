@@ -43,7 +43,7 @@ public class TrackingSocket implements WebSocketMessageBrokerConfigurer {
     private final Map<String, Jwt> sessions = new ConcurrentHashMap<>();
 
     public TrackingSocket(JwtDecoder decoder, Profiles profiles, ObjectProvider<TripTracking> tracking,
-                          @Value("${app.allowed-origins:http://localhost:5173}") String origins) {
+            @Value("${app.allowed-origins:http://localhost:5173}") String origins) {
         this.decoder = decoder;
         this.profiles = profiles;
         this.tracking = tracking;
@@ -69,10 +69,12 @@ public class TrackingSocket implements WebSocketMessageBrokerConfigurer {
                 if (frame == null) {
                     throw denied();
                 }
+
                 StompCommand command = frame.getCommand();
                 if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
                     String authorization = frame.getFirstNativeHeader("Authorization");
-                    if (authorization == null || !authorization.startsWith("Bearer ") || sessions.containsKey(frame.getSessionId())) {
+                    if (authorization == null || !authorization.startsWith("Bearer ")
+                            || sessions.containsKey(frame.getSessionId())) {
                         throw denied();
                     }
                     try {
@@ -126,6 +128,7 @@ public class TrackingSocket implements WebSocketMessageBrokerConfigurer {
         if (jwt == null || !jwt.getExpiresAt().isAfter(Instant.now()) || !match.matches()) {
             return false;
         }
+
         try {
             tracking.getObject().position(jwt, UUID.fromString(match.group(1)));
             return true;

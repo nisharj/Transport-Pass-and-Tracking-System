@@ -30,17 +30,30 @@ public class FleetController {
         this.profiles = profiles;
     }
 
-    public record Route(String code, String name, boolean active) {}
-    public record Stop(String name, Integer sequence, LocalTime pickup, LocalTime dropoff) {}
-    public record Vehicle(String registration, Integer capacity, boolean active) {}
-    public record DriverRequest(String licenceReference) {}
-    public record Announcement(String audience, String message) {}
-    public record Trip(UUID routeId, UUID driverId, UUID vehicleId, OffsetDateTime scheduledAt, OffsetDateTime plannedEnd, String direction) {}
+    public record Route(String code, String name, boolean active) {
+    }
+
+    public record Stop(String name, Integer sequence, LocalTime pickup, LocalTime dropoff) {
+    }
+
+    public record Vehicle(String registration, Integer capacity, boolean active) {
+    }
+
+    public record DriverRequest(String licenceReference) {
+    }
+
+    public record Announcement(String audience, String message) {
+    }
+
+    public record Trip(UUID routeId, UUID driverId, UUID vehicleId, OffsetDateTime scheduledAt,
+            OffsetDateTime plannedEnd, String direction) {
+    }
 
     @GetMapping("/admin/routes")
     Object routes(@AuthenticationPrincipal Jwt jwt) {
         admin(jwt);
-        return db.sql("select id, code, name, active from transport.routes order by code limit 200").query().listOfRows();
+        return db.sql("select id, code, name, active from transport.routes order by code limit 200").query()
+                .listOfRows();
     }
 
     @PostMapping("/admin/routes")
@@ -69,13 +82,16 @@ public class FleetController {
                 insert into transport.stops(route_id, name, sequence, pickup, dropoff)
                 values (:id, :name, :sequence, :pickup, :dropoff)
                 """).param("id", id).param("name", text(stop.name(), 100)).param("sequence", stop.sequence())
-                .param("pickup", stop.pickup(), java.sql.Types.TIME).param("dropoff", stop.dropoff(), java.sql.Types.TIME).update();
+                .param("pickup", stop.pickup(), java.sql.Types.TIME)
+                .param("dropoff", stop.dropoff(), java.sql.Types.TIME).update();
     }
 
     @GetMapping("/admin/vehicles")
     Object vehicles(@AuthenticationPrincipal Jwt jwt) {
         admin(jwt);
-        return db.sql("select id, registration, capacity, active from transport.vehicles order by registration limit 200").query().listOfRows();
+        return db.sql(
+                "select id, registration, capacity, active from transport.vehicles order by registration limit 200")
+                .query().listOfRows();
     }
 
     @PostMapping("/admin/vehicles")
@@ -127,11 +143,14 @@ public class FleetController {
     @Transactional
     void approveDriver(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         var actor = admin(jwt);
-        changed(db.sql("""
-                update public.profiles p set role = 'DRIVER' where p.id = :id and p.role = 'PASSENGER' and p.enabled
-                and exists (select 1 from transport.driver_requests d where d.profile_id = p.id and d.approved_at is null)
-                """).param("id", id).update());
-        db.sql("update transport.driver_requests set approved_at = now() where profile_id = :id").param("id", id).update();
+        changed(db
+                .sql("""
+                        update public.profiles p set role = 'DRIVER' where p.id = :id and p.role = 'PASSENGER' and p.enabled
+                        and exists (select 1 from transport.driver_requests d where d.profile_id = p.id and d.approved_at is null)
+                        """)
+                .param("id", id).update());
+        db.sql("update transport.driver_requests set approved_at = now() where profile_id = :id").param("id", id)
+                .update();
         audit(actor.id(), "DRIVER_APPROVED", id);
     }
 
@@ -187,7 +206,8 @@ public class FleetController {
                 insert into transport.trips(route_id, driver_id, vehicle_id, scheduled_at, planned_end, direction)
                 select id, :driver, :vehicle, :scheduled, :arrival, :direction
                 from transport.routes where id = :route and active returning id
-                """).param("scheduled", trip.scheduledAt()).param("arrival", plannedEnd).param("direction", trip.direction())
+                """).param("scheduled", trip.scheduledAt()).param("arrival", plannedEnd)
+                .param("direction", trip.direction())
                 .param("route", trip.routeId()).param("vehicle", trip.vehicleId()).param("driver", trip.driverId())
                 .query(UUID.class).optional().orElseThrow(() -> bad("Route is unavailable"));
         audit(actor.id(), "TRIP_SCHEDULED", id);
@@ -227,7 +247,7 @@ public class FleetController {
 
     @GetMapping("/admin/reports")
     Object reports(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate from,
-                   @RequestParam(required = false) LocalDate until) {
+            @RequestParam(required = false) LocalDate until) {
         admin(jwt);
         LocalDate start = from == null ? LocalDate.of(2000, 1, 1) : from;
         LocalDate end = until == null ? LocalDate.of(9999, 1, 1) : until;
@@ -266,7 +286,8 @@ public class FleetController {
     @GetMapping("/admin/audit")
     Object auditLog(@AuthenticationPrincipal Jwt jwt) {
         admin(jwt);
-        return db.sql("select id, actor, action, entity_id, created_at from transport.audit order by created_at desc limit 100")
+        return db.sql(
+                "select id, actor, action, entity_id, created_at from transport.audit order by created_at desc limit 100")
                 .query().listOfRows();
     }
 

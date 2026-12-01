@@ -32,9 +32,14 @@ public class TripController {
         this.events = events;
     }
 
-    public record Scan(String token) {}
-    public record Location(Double latitude, Double longitude, Double accuracy, OffsetDateTime recordedAt) {}
-    public record ActiveTrip(UUID routeId, int capacity) {}
+    public record Scan(String token) {
+    }
+
+    public record Location(Double latitude, Double longitude, Double accuracy, OffsetDateTime recordedAt) {
+    }
+
+    public record ActiveTrip(UUID routeId, int capacity) {
+    }
 
     @GetMapping
     Object trips(@AuthenticationPrincipal Jwt jwt) {
@@ -56,13 +61,15 @@ public class TripController {
     void start(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         var profile = profiles.current(jwt);
         profile.require("DRIVER");
-        int updated = db.sql("""
-                update transport.trips t set status = 'ACTIVE', started_at = now()
-                where t.id = :id and t.driver_id = :user and t.status = 'SCHEDULED'
-                and exists (select 1 from transport.routes r where r.id = t.route_id and r.active)
-                and exists (select 1 from transport.vehicles v where v.id = t.vehicle_id and v.active)
-                and exists (select 1 from transport.driver_requests d where d.profile_id = :user and d.approved_at is not null)
-                """).param("id", id).param("user", profile.id()).update();
+        int updated = db
+                .sql("""
+                        update transport.trips t set status = 'ACTIVE', started_at = now()
+                        where t.id = :id and t.driver_id = :user and t.status = 'SCHEDULED'
+                        and exists (select 1 from transport.routes r where r.id = t.route_id and r.active)
+                        and exists (select 1 from transport.vehicles v where v.id = t.vehicle_id and v.active)
+                        and exists (select 1 from transport.driver_requests d where d.profile_id = :user and d.approved_at is not null)
+                        """)
+                .param("id", id).param("user", profile.id()).update();
         if (updated != 1) {
             throw conflict("This scheduled trip cannot be started");
         }
@@ -72,7 +79,8 @@ public class TripController {
     @Transactional
     void end(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         lockTrip(jwt, id);
-        db.sql("update transport.trips set status = 'COMPLETED', ended_at = now() where id = :id").param("id", id).update();
+        db.sql("update transport.trips set status = 'COMPLETED', ended_at = now() where id = :id").param("id", id)
+                .update();
         db.sql("delete from transport.locations where trip_id = :id").param("id", id).update();
     }
 
@@ -97,7 +105,8 @@ public class TripController {
                 and (now() at time zone 'Asia/Kolkata')::date between a.valid_from and a.valid_until
                 for update of p
                 on conflict do nothing returning scanned_at
-                """).param("trip", id).param("route", trip.routeId()).param("hash", PassController.tokenHash(scan.token()))
+                """).param("trip", id).param("route", trip.routeId())
+                .param("hash", PassController.tokenHash(scan.token()))
                 .query(OffsetDateTime.class).optional().map(time -> Map.of("boarded", count + 1, "scannedAt", time))
                 .orElseThrow(() -> conflict("Pass is invalid for this trip or already boarded"));
     }
@@ -131,8 +140,10 @@ public class TripController {
     void location(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody Location point) {
         lockTrip(jwt, id);
         OffsetDateTime now = OffsetDateTime.now();
-        if (point.latitude() == null || point.longitude() == null || point.accuracy() == null || point.recordedAt() == null
-                || !Double.isFinite(point.latitude()) || !Double.isFinite(point.longitude()) || !Double.isFinite(point.accuracy())
+        if (point.latitude() == null || point.longitude() == null || point.accuracy() == null
+                || point.recordedAt() == null
+                || !Double.isFinite(point.latitude()) || !Double.isFinite(point.longitude())
+                || !Double.isFinite(point.accuracy())
                 || Math.abs(point.latitude()) > 90 || Math.abs(point.longitude()) > 180 || point.accuracy() < 0
                 || point.accuracy() > 1500 || point.recordedAt().isBefore(now.minusMinutes(2))
                 || point.recordedAt().isAfter(now.plusSeconds(10))) {

@@ -6,19 +6,31 @@ import './index.css';
 
 const { VITE_API_URL, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY } = import.meta.env;
 const auth = VITE_SUPABASE_URL && VITE_SUPABASE_PUBLISHABLE_KEY
-  ? createClient(VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY).auth
+  ? createClient(VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, { auth: {
+      persistSession: true, autoRefreshToken: true, detectSessionInUrl: true,
+    } }).auth
   : null;
 
 async function api(path, method = 'GET', body) {
-  const { data: { session } } = await auth.getSession();
-  if (!session) throw new Error('Sign in to continue.');
   const multipart = body instanceof FormData;
-  const response = await fetch((VITE_API_URL || '').replace(/\/$/, '') + '/api/v1' + path, {
-    method,
-    headers: { Authorization: 'Bearer ' + session.access_token, ...(body && !multipart && { 'Content-Type': 'application/json' }) },
-    body: multipart ? body : body && JSON.stringify(body),
-    cache: 'no-store',
-  });
+  const request = async refresh => {
+    const result = refresh ? await auth.refreshSession() : await auth.getSession();
+    if (result.error) throw result.error;
+    const session = result.data.session;
+    if (!session) throw new Error('Sign in to continue.');
+    try {
+      return await fetch((VITE_API_URL || '').replace(/\/$/, '') + '/api/v1' + path, {
+        method,
+        headers: { Authorization: 'Bearer ' + session.access_token, ...(body && !multipart && { 'Content-Type': 'application/json' }) },
+        body: multipart ? body : body && JSON.stringify(body),
+        cache: 'no-store',
+      });
+    } catch {
+      throw new Error('Unable to reach the transport service. Check your connection and try again.');
+    }
+  };
+  let response = await request(false);
+  if (response.status === 401) response = await request(true);
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.detail || ({
     401: 'Your session could not be verified. Sign out and sign in again.',
@@ -31,6 +43,13 @@ async function api(path, method = 'GET', body) {
 api.connectTracking = function connectTracking(tripId, receive, setConnected) {
   let cancelled = false;
   let client;
+  const { data: { subscription } } = auth.onAuthStateChange(event => {
+    if (event === 'SIGNED_OUT') void client?.deactivate();
+    if (event === 'TOKEN_REFRESHED' && client?.connected) setTimeout(async () => {
+      await client.deactivate();
+      if (!cancelled) client.activate();
+    }, 0);
+  });
   import('@stomp/stompjs').then(({ Client }) => {
     if (cancelled) return;
     const endpoint = new URL((VITE_API_URL || '').replace(/\/$/, '') + '/ws', window.location.origin);
@@ -56,7 +75,7 @@ api.connectTracking = function connectTracking(tripId, receive, setConnected) {
     });
     client.activate();
   }).catch(() => { if (!cancelled) setConnected(false); });
-  return () => { cancelled = true; void client?.deactivate(); };
+  return () => { cancelled = true; subscription.unsubscribe(); void client?.deactivate(); };
 };
 
 function SignIn({ recovery }) {

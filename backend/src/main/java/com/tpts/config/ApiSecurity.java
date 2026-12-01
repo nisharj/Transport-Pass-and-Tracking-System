@@ -27,8 +27,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class ApiSecurity {
     @Bean
     SecurityFilterChain apiFilterChain(HttpSecurity http, JwtDecoder decoder,
-                                    @Value("${app.allowed-origins:http://localhost:5173}") String origins,
-                                    @Value("${APP_API_DOCS_ENABLED:false}") boolean docsEnabled) throws Exception {
+            @Value("${app.allowed-origins:http://localhost:5173}") String origins,
+            @Value("${APP_API_DOCS_ENABLED:false}") boolean docsEnabled) throws Exception {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
         cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "OPTIONS"));
@@ -56,25 +56,31 @@ public class ApiSecurity {
     @Bean
     JwtDecoder decoder(@Value("${app.issuer:}") String issuer, @Value("${app.jwks-uri:}") String jwksUri) {
         if (issuer.isBlank()) {
-            return token -> { throw new BadJwtException("Authentication is unconfigured"); };
+            return token -> {
+                throw new BadJwtException("Authentication is unconfigured");
+            };
         }
         String uri = jwksUri.isBlank() ? issuer + "/.well-known/jwks.json" : jwksUri;
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(uri)
-                .jwsAlgorithms(algorithms -> algorithms.addAll(List.of(SignatureAlgorithm.ES256, SignatureAlgorithm.RS256)))
+                .jwsAlgorithms(
+                        algorithms -> algorithms.addAll(List.of(SignatureAlgorithm.ES256, SignatureAlgorithm.RS256)))
                 .build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), jwt -> {
-            try {
-                UUID.fromString(jwt.getSubject());
-                if (jwt.getExpiresAt() != null && jwt.getAudience() != null
-                        && jwt.getAudience().contains("authenticated")
-                        && !Boolean.TRUE.equals(jwt.getClaimAsBoolean("is_anonymous"))) {
-                    return OAuth2TokenValidatorResult.success();
-                }
-            } catch (IllegalArgumentException | NullPointerException ignored) {
-                // Reject malformed subjects and claims.
-            }
-            return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Invalid user claims", null));
-        }));
+        decoder.setJwtValidator(
+                new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), jwt -> {
+                    try {
+                        UUID.fromString(jwt.getSubject());
+                        if (jwt.getExpiresAt() != null && jwt.getAudience() != null
+                                && jwt.getAudience().contains("authenticated")
+                                && !Boolean.TRUE.equals(jwt.getClaimAsBoolean("is_anonymous"))) {
+                            return OAuth2TokenValidatorResult.success();
+                        }
+                    } catch (IllegalArgumentException | NullPointerException ignored) {
+                        // Reject malformed subjects and claims.
+                    }
+
+                    return OAuth2TokenValidatorResult
+                            .failure(new OAuth2Error("invalid_token", "Invalid user claims", null));
+                }));
         return decoder;
     }
 }
