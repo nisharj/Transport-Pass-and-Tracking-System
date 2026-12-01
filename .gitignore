@@ -1,6 +1,7 @@
 node_modules/
 dist/
 target/
+coverage/
 .env
 .env.*
 !.env.example
@@ -8,3 +9,19 @@ target/
 *.iml
 .vscode/
 *.log
+*.tmp
+.DS_Store
+Thumbs.db
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# Local workspace metadata
+.aws/
+attachments/
+AGENTS.md
+CLAUDE.md
+PROJECT_PLAN.md
+*_PLAN.md
+*_REPORT.md
+docs/
