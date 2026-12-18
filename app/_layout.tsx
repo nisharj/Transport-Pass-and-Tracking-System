@@ -1,0 +1,26 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Stack, usePathname } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
+import { DesktopNav } from '@/components/desktop-transit';
+import { transit, useDesktopWeb } from '@/components/transit';
+
+export default function RootLayout() {
+  const desktop = useDesktopWeb();
+  const path = usePathname();
+  const { top } = useSafeAreaInsets();
+  const auth = ['/phone', '/otp', '/login'].includes(path);
+  const full = path === '/' || path.startsWith('/bus/') || path === '/digital-twin';
+  return (
+    <View style={{ flex: 1, backgroundColor: desktop ? transit.paper : transit.night }}>
+      {desktop && path !== '/' && <DesktopNav />}
+      <View style={{ flex: 1, width: '100%', maxWidth: full || (desktop && path === '/home') ? undefined : auth ? 520 : 1120, alignSelf: 'center', overflow: 'hidden' }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: transit.paper } }} />
+      </View>
+      {!full && top > 0 && (
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, width: "100%", height: top, backgroundColor: transit.night }} />
+      )}
+      <StatusBar style="light" />
+    </View>
+  );
+}

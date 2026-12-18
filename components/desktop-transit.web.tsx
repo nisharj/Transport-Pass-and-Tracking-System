@@ -1,0 +1,72 @@
+import { useState } from 'react';
+import { Feather } from '@expo/vector-icons';
+import { Link, usePathname } from 'expo-router';
+import type { DashboardProps } from './desktop-transit';
+import './desktop-transit.css';
+
+const navLinks = [
+  ['/home', 'Overview'], ['/trips', 'My trips'], ['/bookings', 'Bookings'], ['/wallet', 'Wallet'],
+] as const;
+
+export function DesktopNav() {
+  const path = usePathname();
+  return <header className="loop-bar"><div className="loop-bar-inner">
+    <Link href="/home" className="loop-brand" aria-label="Loop home"><span className="loop-mark">∞</span>Loop</Link>
+    <nav aria-label="Main navigation">{navLinks.map(([href, label]) =>
+      <Link key={href} href={href} aria-current={path === href ? 'page' : undefined} className={path === href ? 'selected' : ''}>{label}</Link>
+    )}</nav>
+    <Link href="/login" className="loop-account"><Feather name="user" size={16}/> Account</Link>
+  </div></header>;
+}
+
+function NetworkDiagram() {
+  return <svg className="loop-diagram" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><pattern id="blocks" width="66" height="47" patternTransform="rotate(-23)" patternUnits="userSpaceOnUse">
+      <rect x="3" y="3" width="38" height="22" rx="3" fill="#214545"/><rect x="44" y="3" width="19" height="22" rx="3" fill="#214545"/>
+      <rect x="3" y="28" width="60" height="16" rx="3" fill="#214545"/>
+    </pattern></defs>
+    <rect width="640" height="320" fill="#163a3c"/><rect width="640" height="320" fill="url(#blocks)"/>
+    <path d="M-20 90 Q110 150 195 83 T385 53 T670 -10 M-30 243 L152 184 L279 212 L668 77" fill="none" stroke="#355550" strokeWidth="9"/>
+    <path d="M-25 254 Q125 267 181 295 T410 292 T680 261" fill="none" stroke="#296064" strokeWidth="18"/>
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M-10 270 L147 113 Q153 107 163 107 H308 L389 26 V-10" stroke="#74bac1" strokeWidth="5"/>
+      <path d="M-15 177 H142 Q151 177 158 184 L204 230 H390 L498 122 H661" stroke="#dfa86d" strokeWidth="5"/>
+      <path d="M67 340 V261 L175 153 H267 L313 107 H432 L500 39 H660" stroke="#c2ef8d" strokeWidth="7"/>
+    </g>
+    {[[125,203],[175,153],[267,153],[313,107],[432,107],[500,39],[204,230],[390,230],[498,122],[237,107],[358,57]].map(([x,y])=>
+      <circle key={x+','+y} cx={x} cy={y} r="5" fill="#f4f3da" stroke="#193d3c" strokeWidth="2.5"/>)}
+    <g fill="#fbffef" fontSize="13" fontWeight="600" stroke="#173736" strokeWidth="4" paintOrder="stroke">
+      <text x="175" y="143">Town Hall</text><text x="319" y="95">Gandhipuram</text>
+      <text x="461" y="153">Peelamedu</text><text x="204" y="251">Ukkadam</text>
+    </g>
+  </svg>;
+}
+
+export function DesktopDashboard({ planner, intercity, buses, destination, onBus, onSafety, onMenu }: DashboardProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const services = buses.filter(bus => bus && bus.route != null);
+  const visible = expanded ? services : services.slice(0, 5);
+  return <main className="loop-dashboard"><div className="loop-content">
+    <div className="loop-heading"><div><span className="loop-place"><Feather name="map-pin" size={14}/> Coimbatore, Tamil Nadu</span>
+      <h1>Transit overview</h1></div><button className="loop-icon-btn" onClick={onMenu} aria-label="Open menu"><Feather name="menu" size={20}/></button></div>
+    <div className="loop-hero"><section className="loop-planner"><h2>Plan a journey</h2>{planner}</section>
+      <section className="loop-map"><NetworkDiagram/><div className="loop-map-caption"><div><span>COIMBATORE</span><h2>City network</h2></div>
+      <Link href="/digital-twin" className="loop-map-link">Open map <Feather name="arrow-up-right" size={15}/></Link></div></section>
+    </div>
+    {intercity || <div className="loop-lower"><section className="loop-board"><div className="loop-section-title"><h2>{destination ? 'Buses to '+destination : 'Nearby buses'}</h2><span>{services.length} services</span></div>
+      <table><thead><tr><th>Route</th><th>Journey</th><th>Time</th><th>Status</th><th><span className="loop-sr">Details</span></th></tr></thead>
+      <tbody>{visible.map(bus=><tr key={bus.id} onClick={()=>onBus(bus)}><td><b className="loop-route">{bus.route}</b></td>
+      <td><button className="loop-journey" onClick={e=>{e.stopPropagation();onBus(bus);}}>{bus.title} <span>→</span> {bus.destination}</button>{bus.via && <small>via {bus.via}</small>}</td>
+      <td>{bus.time}</td><td><span className={'loop-status '+(bus.status === 'Delayed' ? 'late' : '')}>{bus.status || 'Unknown'}</span></td><td>›</td></tr>)}</tbody></table>
+      {!services.length && <p>No buses found for this stop.</p>}
+      {services.length > 5 && <button className="loop-more" onClick={()=>setExpanded(!expanded)}>{expanded ? 'Show fewer buses' : 'View all '+services.length+' buses'} <Feather name={expanded ? 'chevron-up':'chevron-down'} size={15}/></button>}
+    </section><aside className="loop-tools"><h2>Travel tools</h2>
+      {([['/bus/live','navigation','Live tracking'],['/trip-planner','map','Trip planner'],['/bookings','bookmark','My tickets']] as const).map(([href,icon,label])=>
+      <Link key={href} href={href} className="loop-tool"><i><Feather name={icon} size={17}/></i>{label}<b>↗</b></Link>)}
+      <button onClick={() => setAlertsOpen(!alertsOpen)} aria-expanded={alertsOpen} className="loop-tool"><i><Feather name="bell" size={17}/></i>Service alerts<b>{alertsOpen ? '-' : '+'}</b></button>
+      {alertsOpen && <p className="loop-alert-message">No service alerts to display.</p>}
+      <button onClick={onSafety} className="loop-tool safety"><i><Feather name="shield" size={17}/></i>Emergency SOS<b>›</b></button>
+    </aside></div>}
+  </div></main>;
+}
