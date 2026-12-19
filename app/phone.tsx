@@ -1,16 +1,21 @@
 import { useTransitLayout, Masthead, transit } from '@/components/transit';
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, StatusBar, ScrollView } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, StatusBar, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from '../utils/i18n';
+import { UpcomingFeatureModal } from '../components/upcoming-feature-modal';
+import { featureAvailability, upcomingFeatureCopy } from '../utils/feature-availability';
 
 
 export default function PhoneScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { compact } = useTransitLayout();
   const [phone, setPhone] = useState('');
+  const [upcomingFeature, setUpcomingFeature] = useState<'google' | 'facebook' | null>(null);
   const isValid = phone.length === 10;
 
   return (
@@ -86,18 +91,39 @@ export default function PhoneScreen() {
 
         <View style={styles.altRow}>
           {[
-            { icon: "logo-google", label: "Google", color: "#EA4335", bg: "#FEF2F2" },
-            { icon: "logo-facebook", label: "Facebook", color: "#1877F2", bg: transit.ice },
+            { icon: "logo-google", label: "Google", color: "#EA4335", bg: "#FEF2F2", feature: "google" as const },
+            { icon: "logo-facebook", label: "Facebook", color: "#1877F2", bg: "#EFF6FF", feature: "facebook" as const },
           ].map(a => (
-            <TouchableOpacity key={a.label} style={[styles.altBtn, { backgroundColor: a.bg, borderColor: a.color + "30" }]}
-              onPress={() => router.replace('/home')}>
-              <Ionicons name={a.icon as any} size={20} color={a.color} />
-              <Text style={[styles.altBtnText, { color: a.color }]}>{a.label}</Text>
+            <TouchableOpacity
+              key={a.label}
+              accessibilityRole="button"
+              accessibilityLabel={t(`${a.label} sign-in, coming soon`)}
+              style={[styles.altBtn, { backgroundColor: a.bg, borderColor: a.color + "30" }]}
+              onPress={() => {
+                if (!featureAvailability.authentication[a.feature]) setUpcomingFeature(a.feature);
+              }}
+            >
+              <View style={styles.altBtnIcon}>
+                <Ionicons name={a.icon as any} size={19} color={a.color} />
+              </View>
+              <View style={styles.altBtnCopy}>
+                <Text style={[styles.altBtnText, { color: a.color }]}>{a.label}</Text>
+                <Text style={styles.altBtnSoon}>Coming soon</Text>
+              </View>
             </TouchableOpacity>
           ))}
         </View>
       </View>
     </ScrollView>
+      {upcomingFeature && (
+        <UpcomingFeatureModal
+          visible
+          title={upcomingFeatureCopy[upcomingFeature].title}
+          message={upcomingFeatureCopy[upcomingFeature].message}
+          icon={upcomingFeatureCopy[upcomingFeature].icon}
+          onDismiss={() => setUpcomingFeature(null)}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -131,7 +157,10 @@ const styles = StyleSheet.create({
   dividerLine: { flex: 1, height: 1, backgroundColor: '#E5E7EB' },
   dividerText: { marginHorizontal: 12, color: transit.muted, fontSize: 12, fontWeight: '600' },
 
-  altRow: { flexDirection: 'row', gap: 12 },
-  altBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 14, borderWidth: 1 },
-  altBtnText: { fontSize: 14, fontWeight: '700' },
+  altRow: { flexDirection: 'row', gap: 10 },
+  altBtn: { flex: 1, minWidth: 0, minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1 },
+  altBtnIcon: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  altBtnCopy: { flex: 1, minWidth: 0 },
+  altBtnText: { fontSize: 13, fontWeight: '700' },
+  altBtnSoon: { fontSize: 10, color: '#52645E', marginTop: 1 },
 });

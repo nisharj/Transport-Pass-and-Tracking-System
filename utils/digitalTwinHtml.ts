@@ -1,10 +1,13 @@
-export function buildDigitalTwinHTML(): string {
+import { translate, type AppLanguage } from './i18n';
+
+export function buildDigitalTwinHTML(language: AppLanguage = 'en'): string {
+  const t = (value: string) => translate(value, language);
   const sensors = JSON.stringify([
     { name: "Weather Sensor",     lat: 11.018,  lng: 76.958, temperature: 31 },
     { name: "Traffic Sensor",     lat: 11.014,  lng: 76.952, temperature: 32 },
     { name: "Flood Sensor",       lat: 11.020,  lng: 76.960, temperature: 30 },
     { name: "Air Quality Sensor", lat: 11.011,  lng: 76.956, temperature: 31 },
-  ]);
+  ].map(sensor => ({ ...sensor, name: t(sensor.name) })));
 
   const vehicles = JSON.stringify([
     { id: 1, lat: 11.015, lng: 76.950, route: "1A",  color: "#68C59A" },
@@ -85,10 +88,10 @@ export function buildDigitalTwinHTML(): string {
     // sensors
     "SENSORS.forEach(function(s){" +
     "  L.marker([s.lat,s.lng],{icon:sensorIcon}).addTo(map)" +
-    "  .bindPopup('<b>'+s.name+'</b><br>Temperature: '+s.temperature+'C');" +
+    "  .bindPopup('<b>'+s.name+'</b><br>" + t('Temperature') + ": '+s.temperature+'C');" +
     "});" +
     // traffic zone
-    "L.circle([11.016,76.955],{radius:450,color:'#e5b665',fillColor:'#e5b665',fillOpacity:0.12}).addTo(map).bindPopup('Traffic Simulation Zone');" +
+    "L.circle([11.016,76.955],{radius:450,color:'#e5b665',fillColor:'#e5b665',fillOpacity:0.12}).addTo(map).bindPopup('" + t('Traffic Simulation Zone') + "');" +
     // bus markers
     busSvgFn +
     "var vehicleMarkers=[];" +
@@ -96,7 +99,7 @@ export function buildDigitalTwinHTML(): string {
     "  var svg=makeBusSvg(v.color,v.route);" +
     "  var icon=L.divIcon({html:svg,iconSize:[52,68],iconAnchor:[26,68],className:''});" +
     "  var m=L.marker([v.lat,v.lng],{icon:icon}).addTo(map);" +
-    "  m.bindPopup('<b>Route '+v.route+'</b><br>Status: Active');" +
+    "  m.bindPopup('<b>" + t('Route') + " '+v.route+'</b><br>" + t('Status') + ": " + t('Active') + "');" +
     "  vehicleMarkers.push({marker:m,data:v});" +
     "});" +
     // animate vehicles
@@ -113,11 +116,11 @@ export function buildDigitalTwinHTML(): string {
     "function updateSensorData(){" +
     "  var temp=(29+Math.random()*7).toFixed(1)+'C';" +
     "  document.getElementById('temperature').innerText=temp;" +
-    "  var tl=['Low','Normal','High','Heavy'];" +
+    "  var tl=" + JSON.stringify(['Low', 'Normal', 'High', 'Heavy'].map(value => t(value))) + ";" +
     "  document.getElementById('traffic').innerText=tl[Math.floor(Math.random()*tl.length)];" +
-    "  var fl=['Low','Moderate','High'];" +
+    "  var fl=" + JSON.stringify(['Low', 'Moderate', 'High'].map(value => t(value))) + ";" +
     "  document.getElementById('flood').innerText=fl[Math.floor(Math.random()*fl.length)];" +
-    "  var al=['Good','Moderate','Poor'];" +
+    "  var al=" + JSON.stringify(['Good', 'Moderate', 'Poor'].map(value => t(value))) + ";" +
     "  document.getElementById('air').innerText=al[Math.floor(Math.random()*al.length)];" +
     "}" +
     "setInterval(updateSensorData,2000);" +
@@ -148,13 +151,13 @@ export function buildDigitalTwinHTML(): string {
 
   const dashboard =
     "<details class='dashboard'>" +
-    "<summary>Live monitoring</summary>" +
-    "<div class='metric'><span>Vehicles</span><span class='value' id='vehicleCount'>6</span></div>" +
-    "<div class='metric'><span>Traffic</span><span class='value' id='traffic'>Normal</span></div>" +
-    "<div class='metric'><span>Temperature</span><span class='value' id='temperature'>31C</span></div>" +
-    "<div class='metric'><span>Air Quality</span><span class='value' id='air'>Good</span></div>" +
-    "<div class='metric'><span>Flood Risk</span><span class='value' id='flood'>Low</span></div>" +
-    "<div class='status'>&#9679; Digital Twin Connected</div>" +
+    "<summary>" + t('Live monitoring') + "</summary>" +
+    "<div class='metric'><span>" + t('Vehicles') + "</span><span class='value' id='vehicleCount'>6</span></div>" +
+    "<div class='metric'><span>" + t('Traffic') + "</span><span class='value' id='traffic'>" + t('Normal') + "</span></div>" +
+    "<div class='metric'><span>" + t('Temperature') + "</span><span class='value' id='temperature'>31C</span></div>" +
+    "<div class='metric'><span>" + t('Air Quality') + "</span><span class='value' id='air'>" + t('Good') + "</span></div>" +
+    "<div class='metric'><span>" + t('Flood Risk') + "</span><span class='value' id='flood'>" + t('Low') + "</span></div>" +
+    "<div class='status'>&#9679; " + t('Digital Twin Connected') + "</div>" +
     "</details>";
 
   return (

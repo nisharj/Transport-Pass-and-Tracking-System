@@ -1,14 +1,15 @@
 import { TransitSheet, Masthead, transit } from '@/components/transit';
 import React, { useState } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Linking, Alert, Modal,
+  View, StyleSheet, ScrollView, TouchableOpacity,
+  StatusBar, Linking, Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { walletStore } from "../utils/walletStore";
+import { LocalizedAlert as Alert, LocalizedText as Text } from "../utils/i18n";
 
 
 const TOPUP_AMOUNTS = ["₹50", "₹100", "₹200", "₹500"];

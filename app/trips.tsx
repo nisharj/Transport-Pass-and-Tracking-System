@@ -1,13 +1,14 @@
 import { useTransitLayout, Masthead, transit } from '@/components/transit';
 import React, { useState } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  View, StyleSheet, ScrollView, TouchableOpacity,
   StatusBar,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { LocalizedText as Text } from "../utils/i18n";
 
 
 const TABS = ["All", "Upcoming", "Completed", "Cancelled"];

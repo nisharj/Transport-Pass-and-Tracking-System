@@ -1,14 +1,16 @@
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { CityBus, Masthead } from '@/components/transit';
 
 export default function SplashScreen() {
   const router = useRouter();
+  const pathname = usePathname();
   useEffect(() => {
+    if (pathname !== '/') return;
     const timer = setTimeout(() => router.replace({ pathname: '/home', params: { guest: 'true' } }), 950);
     return () => clearTimeout(timer);
-  }, [router]);
+  }, [pathname, router]);
 
   return (
     <Masthead style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>

@@ -1,8 +1,8 @@
 import { TransitSheet, Masthead, transit } from '@/components/transit';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, ActivityIndicator, TextInput, Alert, Modal, Linking,
+  View, StyleSheet, ScrollView, TouchableOpacity,
+  StatusBar, ActivityIndicator, Modal, Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -10,29 +10,25 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { loadRoutes } from "../utils/routes";
+import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from "../utils/i18n";
 import { walletStore, bookingStore, PaidBooking } from "../utils/walletStore";
 
-function getArrivalTime(minutesFromNow: number) {
+function getArrivalTime(minutesFromNow: number, language: 'en' | 'ta') {
   const mins = typeof minutesFromNow === "number" && !isNaN(minutesFromNow) ? minutesFromNow : 0;
-  const d = new Date(Date.now() + mins * 60000);
-  const h = d.getHours(), m = d.getMinutes();
-  const hh = h % 12 || 12;
-  const mm = m < 10 ? `0${m}` : `${m}`;
-  return `${hh}:${mm} ${h < 12 ? "AM" : "PM"}`;
+  return new Date(Date.now() + mins * 60000).toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
-const DAYS   = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-
-function getTodayLabel(): string {
+function getTodayLabel(language: 'en' | 'ta'): string {
   try {
-    const d = new Date();
-    const day   = d.getDay();
-    const date  = d.getDate();
-    const month = d.getMonth();
-    const year  = d.getFullYear();
-    if (isNaN(day) || isNaN(date) || isNaN(month) || isNaN(year)) return "";
-    return `${DAYS[day]}, ${date} ${MONTHS[month]} ${year}`;
+    return new Intl.DateTimeFormat(language === 'ta' ? 'ta-IN' : 'en-IN', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date());
   } catch {
     return "";
   }
@@ -66,6 +62,7 @@ const SORT_OPTIONS = ["Best Match", "Earliest", "Least Stops", "Least Crowded"];
 
 export default function SearchScreen() {
   const router = useRouter();
+  const { language } = useTranslation();
   const { destination, from } = useLocalSearchParams<{ destination: string; from: string }>();
 
   const [allBuses, setAllBuses] = useState(DEFAULT_BUSES as any[]);
@@ -101,7 +98,7 @@ export default function SearchScreen() {
   }, []);
   const [sort, setSort] = useState("Best Match");
   const [destText, setDestText] = useState(destination ?? "");
-  const [todayLabel] = useState(() => getTodayLabel());
+  const todayLabel = useMemo(() => getTodayLabel(language), [language]);
   const [payBus, setPayBus] = useState<any>(null);
   const [walletBal, setWalletBal] = useState(walletStore.balance);
   const [pinInput, setPinInput] = useState("");
@@ -140,15 +137,15 @@ export default function SearchScreen() {
       route: payBus.route,
       from: payBus.title,
       to: payBus.destination,
-      date: now.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
-      time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      date: now.toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-IN', { day: "numeric", month: "short" }),
+      time: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
       seat: "—",
       fare: `₹${amt}`,
       status: "Active",
       pnr,
       stops: payBus.stops ?? 0,
       tab: "Active",
-      paidAt: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      paidAt: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
       txnRef,
     };
     bookingStore.add(paid);
@@ -188,10 +185,23 @@ export default function SearchScreen() {
   };
 
   useEffect(() => {
+    let active = true;
     loadRoutes().then((adminRoutes) => {
-      setAllBuses([...DEFAULT_BUSES, ...adminRoutes.map((r: any) => ({ fare: 10, ...r }))]);
+      if (!active) return;
+      if (adminRoutes.length > 0) {
+        setAllBuses((current) => {
+          const currentIds = new Set(current.map((bus) => String(bus.id)));
+          const additions = adminRoutes
+            .filter((route) => !currentIds.has(String(route.id)))
+            .map((route) => ({ fare: 10, ...route, id: String(route.id) }));
+          return additions.length > 0 ? [...current, ...additions] : current;
+        });
+      }
       setLoading(false);
-    }).catch(() => setLoading(false));
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filtered = allBuses.filter((b) => {
@@ -281,12 +291,12 @@ export default function SearchScreen() {
         <View style={styles.resultsRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.resultsText}>
-              {loading ? "Searching..." : `${sorted.length} bus${sorted.length !== 1 ? "es" : ""} found`}
+              {`${sorted.length} bus${sorted.length !== 1 ? "es" : ""} found`}
               {destText ? ` to "${destText}"` : ""}
             </Text>
             {todayLabel ? <Text style={styles.todayText}>{todayLabel}</Text> : null}
           </View>
-          {!loading && sorted.length > 0 && (
+          {sorted.length > 0 && (
             <View style={styles.liveBadge}>
               <View style={styles.liveDot} />
               <Text style={styles.liveText}>Live</Text>
@@ -295,7 +305,7 @@ export default function SearchScreen() {
         </View>
 
         {/* Bus list / loading / empty */}
-        {loading ? (
+        {sorted.length === 0 && loading ? (
           <View style={styles.loadingWrap}>
             <ActivityIndicator size="large" color={transit.blue} />
             <Text style={styles.loadingText}>Finding best buses for you...</Text>
@@ -339,7 +349,7 @@ export default function SearchScreen() {
                   <View style={styles.timingItem}>
                     <Ionicons name="time-outline" size={13} color={transit.blue} />
                     <Text style={styles.timingLabel}>Arrives at</Text>
-                    <Text style={styles.timingValue}>{getArrivalTime(bus.etaMins ?? parseInt(String(bus.time)) ?? 0)}</Text>
+                    <Text style={styles.timingValue}>{getArrivalTime(bus.etaMins ?? parseInt(String(bus.time)) ?? 0, language)}</Text>
                   </View>
                   <View style={styles.timingDivider} />
                   <View style={styles.timingItem}>
@@ -489,15 +499,15 @@ export default function SearchScreen() {
                                   route: payBus.route,
                                   from: payBus.title,
                                   to: payBus.destination,
-                                  date: now.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
-                                  time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                                  date: now.toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-IN', { day: "numeric", month: "short" }),
+                                  time: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
                                   seat: "—",
                                   fare: `₹${amt}`,
                                   status: "Active",
                                   pnr,
                                   stops: payBus.stops ?? 0,
                                   tab: "Active",
-                                  paidAt: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                                  paidAt: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
                                   txnRef,
                                 };
                                 bookingStore.add(paid);

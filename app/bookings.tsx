@@ -1,8 +1,8 @@
 import { TransitSheet, useTransitLayout, Masthead, transit } from '@/components/transit';
 import React, { useState, useEffect, useRef } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Modal, Alert, Linking, AppState,
+  View, StyleSheet, ScrollView, TouchableOpacity,
+  StatusBar, Modal, Linking, AppState,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -10,6 +10,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { walletStore, bookingStore, PaidBooking } from "../utils/walletStore";
+import { LocalizedAlert as Alert, LocalizedText as Text } from "../utils/i18n";
 
 
 const TABS = ["Active", "Upcoming", "Past"];

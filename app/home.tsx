@@ -2,8 +2,8 @@ import { DesktopDashboard } from '@/components/desktop-transit';
 import { TransitSheet, Masthead, transit, CityBus, useDesktopWeb } from '@/components/transit';
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  useWindowDimensions, StatusBar, TextInput, Modal, Alert,
+  View, StyleSheet, ScrollView, TouchableOpacity,
+  useWindowDimensions, StatusBar, Modal,
   Linking, BackHandler,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +12,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as Location from "expo-location";
 import { loadRoutes } from "../utils/routes";
+import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from "../utils/i18n";
+import { featureAvailability, upcomingFeatureCopy } from "../utils/feature-availability";
+import { UpcomingFeatureModal } from "../components/upcoming-feature-modal";
 import { fetchLiveBusesNearby } from "../utils/tracking";
 import {
   fetchNearbyBusStops, autocompleteBusStop, geocodePlace,
@@ -88,6 +91,8 @@ export default function HomeScreen() {
   const [reportText, setReportText] = useState("");
   const [selectedIncident, setSelectedIncident] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
+  const [upcomingLanguage, setUpcomingLanguage] = useState<'hindi' | 'telugu' | null>(null);
+  const { language, setLanguage, t } = useTranslation();
   const toDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fromDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -554,7 +559,7 @@ export default function HomeScreen() {
                 </View>
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="Close menu"
+                  accessibilityLabel={t('Close menu')}
                   style={styles.drawerClose}
                   onPress={() => setMenuVisible(false)}
                 >
@@ -569,7 +574,7 @@ export default function HomeScreen() {
             >
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Open profile"
+                accessibilityLabel={t('Open profile')}
                 style={styles.drawerProfile}
                 onPress={() => { setMenuVisible(false); handleTabPress("Profile"); }}
                 activeOpacity={0.78}
@@ -603,6 +608,38 @@ export default function HomeScreen() {
                   <Ionicons name="chevron-forward" size={16} color={item.highlight ? "#E11D48" : "#CBD5E1"} />
                 </TouchableOpacity>
               ))}
+              <View style={styles.drawerLanguageSection}>
+                <Text style={styles.drawerSectionLabel}>Choose Language</Text>
+                <View style={styles.drawerLanguageOptions}>
+                  {([
+                    { code: 'en', label: 'English', enabled: featureAvailability.languages.en },
+                    { code: 'ta', label: 'தமிழ்', enabled: featureAvailability.languages.ta },
+                    { code: 'hi', label: 'हिंदी', enabled: featureAvailability.languages.hi },
+                    { code: 'te', label: 'తెలుగు', enabled: featureAvailability.languages.te },
+                  ] as const).map((item) => {
+                    const selected = language === item.code;
+                    return (
+                      <TouchableOpacity
+                        key={item.code}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`${item.label} language`}
+                        accessibilityState={{ checked: selected }}
+                        style={[styles.drawerLanguageOption, selected && styles.drawerLanguageOptionSelected]}
+                        onPress={() => {
+                          if (item.enabled) setLanguage(item.code);
+                          else {
+                            setMenuVisible(false);
+                            setUpcomingLanguage(item.code === 'hi' ? 'hindi' : 'telugu');
+                          }
+                        }}
+                      >
+                        <Text style={[styles.drawerLanguageName, selected && styles.drawerLanguageNameSelected]}>{item.label}</Text>
+                        {!item.enabled && <Text style={styles.drawerLanguageSoon}>On the way</Text>}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
               {isGuest ? (
                 <TouchableOpacity style={styles.drawerLoginBtn} onPress={() => { setMenuVisible(false); router.replace("/login"); }}>
                   <Feather name="log-in" size={18} color="#fff" />
@@ -619,6 +656,16 @@ export default function HomeScreen() {
           <TouchableOpacity style={styles.drawerBackdrop} onPress={() => setMenuVisible(false)} activeOpacity={1} />
         </View>
       </Modal>
+
+      {upcomingLanguage && (
+        <UpcomingFeatureModal
+          visible
+          title={upcomingFeatureCopy[upcomingLanguage].title}
+          message={upcomingFeatureCopy[upcomingLanguage].message}
+          icon={upcomingFeatureCopy[upcomingLanguage].icon}
+          onDismiss={() => setUpcomingLanguage(null)}
+        />
+      )}
 
       {/* SOS MODAL */}
       <Modal visible={sosVisible} transparent animationType="slide" onRequestClose={() => setSosVisible(false)}>
@@ -913,6 +960,13 @@ const styles = StyleSheet.create({
   drawerItem: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: transit.paper },
   drawerItemHighlight: { backgroundColor: "#FFF1F2" },
   drawerItemText: { flex: 1, fontSize: 15, fontWeight: "600", color: "#374151" },
+  drawerLanguageSection: { paddingTop: 16 },
+  drawerLanguageOptions: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 16, marginBottom: 10 },
+  drawerLanguageOption: { flexGrow: 1, flexBasis: "22%", minWidth: 66, minHeight: 52, alignItems: "center", justifyContent: "center", paddingVertical: 6, paddingHorizontal: 4, borderWidth: 1, borderColor: transit.line, borderRadius: 10, backgroundColor: "#fff" },
+  drawerLanguageOptionSelected: { borderColor: transit.blue, backgroundColor: transit.ice },
+  drawerLanguageName: { color: transit.ink, fontSize: 12, fontWeight: "700", textAlign: "center" },
+  drawerLanguageNameSelected: { color: transit.blue },
+  drawerLanguageSoon: { color: transit.muted, fontSize: 9, marginTop: 2 },
   drawerLoginBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, margin: 20, backgroundColor: transit.blue, borderRadius: 14, paddingVertical: 14 },
   drawerLoginText: { color: "#fff", fontSize: 15, fontWeight: "700" },
   drawerLogoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, margin: 20, borderWidth: 1, borderColor: "#F3C9C9", backgroundColor: "#FFF8F8", borderRadius: 14, paddingVertical: 14 },

@@ -1,13 +1,14 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TransitSheet } from '@/components/transit';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions, Animated, PanResponder, ScrollView, Modal, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, useWindowDimensions, Animated, PanResponder, ScrollView, Modal } from 'react-native';
 import { WebView } from '../../components/map-view';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { buildMapHTML } from '../../utils/busMapHtml';
 import { walletStore } from '../../utils/walletStore';
+import { LocalizedAlert as Alert, LocalizedText as Text } from '../../utils/i18n';
 
 const JKN_STOPS = [
   { lat: 10.9981, lng: 76.9674, stop: 'Coimbatore Junction' },

@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, useWindowDimensions, Pressable,
+  View, StyleSheet, useWindowDimensions, Pressable,
   Animated, ScrollView, StatusBar,
 } from "react-native";
 import { WebView } from "../components/map-view";
@@ -9,6 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { buildDigitalTwinHTML } from "../utils/digitalTwinHtml";
+import { LocalizedText as Text, useTranslation } from "../utils/i18n";
 
 
 
@@ -37,14 +38,15 @@ const STATS = [
   { icon: "signal",        label: "Network",      value: "98%",   color: GREEN  },
 ];
 
-function buildMapHTML(_focusedBus: typeof LIVE_BUSES[0] | null) {
-  return buildDigitalTwinHTML();
+function buildMapHTML(_focusedBus: typeof LIVE_BUSES[0] | null, language: 'en' | 'ta') {
+  return buildDigitalTwinHTML(language);
 }
 
 export default function DigitalTwinScreen() {
   const { height } = useWindowDimensions();
   const compact = height < 540;
   const router = useRouter();
+  const { language } = useTranslation();
   const { highlightRoute } = useLocalSearchParams<{ highlightRoute?: string }>();
 
   const webViewRef = useRef<WebView>(null);
@@ -56,7 +58,7 @@ export default function DigitalTwinScreen() {
   );
   const [time, setTime] = useState<Date | null>(null);
   const [busPositions] = useState(LIVE_BUSES);
-  const [mapHtml] = useState(() => buildMapHTML(null));
+  const mapHtml = useMemo(() => buildMapHTML(null, language), [language]);
 
   useEffect(() => {
     if (highlightRoute) {
@@ -149,7 +151,7 @@ export default function DigitalTwinScreen() {
               </Animated.View>
               <View style={styles.clockBox}>
                 <Text style={styles.clockText}>{time?.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</Text>
-                <Text style={styles.clockDate}>{time?.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</Text>
+                <Text style={styles.clockDate}>{time?.toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-IN', { day: "2-digit", month: "short", year: "numeric" })}</Text>
               </View>
             </View>
           </View>

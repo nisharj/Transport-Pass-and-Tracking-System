@@ -1,13 +1,14 @@
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import React, { useRef, useState, useEffect } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  useWindowDimensions, StatusBar, Alert, Share, Modal, Animated,
+  View, StyleSheet, ScrollView, TouchableOpacity,
+  useWindowDimensions, StatusBar, Share, Modal, Animated,
 } from "react-native";
 import { WebView } from "../../components/map-view";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { LocalizedAlert as Alert, LocalizedText as Text } from "../../utils/i18n";
 
 
 const BLUE  = "#006B60";

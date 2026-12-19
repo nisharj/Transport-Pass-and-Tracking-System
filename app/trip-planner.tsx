@@ -1,14 +1,15 @@
 import { Masthead, transit } from '@/components/transit';
 import React, { useState, useRef } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, TextInput,
+  View, StyleSheet, ScrollView, TouchableOpacity,
+  StatusBar,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { FALLBACK_STOPS, autocompleteBusStop, BusStop } from "../utils/places";
+import { LocalizedText as Text, LocalizedTextInput as TextInput } from "../utils/i18n";
 
 // Static route plan data keyed by "from|to"
 const ROUTE_PLANS: Record<string, any> = {

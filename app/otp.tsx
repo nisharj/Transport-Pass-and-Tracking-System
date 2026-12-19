@@ -1,10 +1,12 @@
 import { useTransitLayout, Masthead, transit } from '@/components/transit';
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, StatusBar, Alert, ScrollView } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, StatusBar, ScrollView } from 'react-native';
+import type { TextInput as NativeTextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput } from '../utils/i18n';
 
 
 export default function OtpScreen() {
@@ -12,7 +14,7 @@ export default function OtpScreen() {
   const { compact } = useTransitLayout();
   const { phone } = useLocalSearchParams();
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const inputs = useRef<(TextInput | null)[]>([]);
+  const inputs = useRef<(NativeTextInput | null)[]>([]);
   const [countdown, setCountdown] = useState(30);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
