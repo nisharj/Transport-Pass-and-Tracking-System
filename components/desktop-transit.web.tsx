@@ -6,7 +6,7 @@ import { useTranslation } from '@/utils/i18n';
 import './desktop-transit.css';
 
 const navLinks = [
-  ['/home', 'Overview'], ['/trips', 'My trips'], ['/bookings', 'Bookings'], ['/wallet', 'Wallet'],
+  ['/home', 'Overview'], ['/intercity', 'Intercity'], ['/trips', 'My trips'], ['/bookings', 'Bookings'], ['/wallet', 'Wallet'],
 ] as const;
 
 export function DesktopNav() {
@@ -14,9 +14,10 @@ export function DesktopNav() {
   const { t } = useTranslation();
   return <header className="loop-bar"><div className="loop-bar-inner">
     <Link href="/home" className="loop-brand" aria-label={t('Loop home')}><span className="loop-mark">∞</span>Loop</Link>
-    <nav aria-label={t('Main navigation')}>{navLinks.map(([href, label]) =>
-      <Link key={href} href={href} aria-current={path === href ? 'page' : undefined} className={path === href ? 'selected' : ''}>{t(label)}</Link>
-    )}</nav>
+    <nav aria-label={t('Main navigation')}>{navLinks.map(([href, label]) => {
+      const active = path === href || (href === '/intercity' && path.startsWith('/intercity'));
+      return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={active ? 'selected' : ''}>{t(label)}</Link>;
+    })}</nav>
     <Link href="/login" className="loop-account"><Feather name="user" size={16}/> {t('Account')}</Link>
   </div></header>;
 }
@@ -66,7 +67,7 @@ export function DesktopDashboard({ planner, intercity, buses, destination, onBus
       {!services.length && <p>{t('No buses found for this stop.')}</p>}
       {services.length > 5 && <button className="loop-more" onClick={()=>setExpanded(!expanded)}>{expanded ? t('Show fewer buses') : `${t('View all')} ${services.length} ${t('buses')}`} <Feather name={expanded ? 'chevron-up':'chevron-down'} size={15}/></button>}
     </section><aside className="loop-tools"><h2>{t('Travel tools')}</h2>
-      {([['/bus/live','navigation','Live tracking'],['/trip-planner','map','Trip planner'],['/bookings','bookmark','My tickets']] as const).map(([href,icon,label])=>
+      {([['/intercity','compass','Intercity Buses'],['/bus/live','navigation','Live tracking'],['/trip-planner','map','Trip planner'],['/bookings','bookmark','My tickets']] as const).map(([href,icon,label])=>
       <Link key={href} href={href} className="loop-tool"><i><Feather name={icon} size={17}/></i>{t(label)}<b>↗</b></Link>)}
       <button onClick={() => setAlertsOpen(!alertsOpen)} aria-expanded={alertsOpen} className="loop-tool"><i><Feather name="bell" size={17}/></i>{t('Service alerts')}<b>{alertsOpen ? '-' : '+'}</b></button>
       {alertsOpen && <p className="loop-alert-message">{t('No service alerts to display.')}</p>}

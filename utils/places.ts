@@ -4,6 +4,9 @@
 // 3. Fallback static stops
 
 import { apiFetch } from "./api";
+import { INTERCITY_CITIES, haversineKm, isLikelyIntercityDestination } from "./intercity";
+
+export { INTERCITY_CITIES, haversineKm, isLikelyIntercityDestination };
 
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org";

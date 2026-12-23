@@ -9,7 +9,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
-import { walletStore, bookingStore, PaidBooking } from "../utils/walletStore";
+import { walletStore, bookingStore, hydrateStores, PaidBooking } from "../utils/walletStore";
+import { calculateCancellationRefund } from "../utils/intercity";
 import { LocalizedAlert as Alert, LocalizedText as Text } from "../utils/i18n";
 
 
@@ -54,11 +55,13 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
   const [activeTab, setActiveTab] = useState("Active");
   const [qrBooking, setQrBooking] = useState<any>(null);
   const [payBooking, setPayBooking] = useState<any>(null);
+  const [cancelBooking, setCancelBooking] = useState<PaidBooking | null>(null);
   const [paidBookings, setPaidBookings] = useState<PaidBooking[]>(bookingStore.paid);
   const pendingPayRef = useRef<any>(null);
   const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
+    void hydrateStores().then(() => setPaidBookings([...bookingStore.paid]));
     const unsub = bookingStore.subscribe(() => setPaidBookings([...bookingStore.paid]));
     return () => {
       unsub();
@@ -107,8 +110,21 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
 
   const isPaid = (id: string) => bookingStore.has(id);
 
-  const allBookings = [...BOOKINGS, ...paidBookings.filter(p => !BOOKINGS.find(b => b.id === p.id))];
+  const allBookings = [...paidBookings, ...BOOKINGS.filter(b => !paidBookings.find(p => p.id === b.id))];
   const filtered = allBookings.filter(b => b.tab === activeTab);
+  const activeCount = allBookings.filter(b => b.tab === "Active").length;
+  const upcomingCount = allBookings.filter(b => b.tab === "Upcoming").length;
+  const totalSpent = allBookings
+    .filter(b => b.status !== "Cancelled")
+    .reduce((sum, b) => sum + (Number(String(b.fare).replace(/[^0-9.]/g, "")) || 0), 0);
+  const cancelPreview = cancelBooking
+    ? calculateCancellationRefund(
+        cancelBooking.departureIso,
+        cancelBooking.farePaidNumeric ?? (Number(cancelBooking.fare.replace(/[^0-9.]/g, "")) || 0),
+        Boolean(cancelBooking.flexiTicket),
+        cancelBooking.status === "Cancelled"
+      )
+    : null;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -120,16 +136,16 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
             <Ionicons name="arrow-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.heroTitle}>My Bookings</Text>
-          <TouchableOpacity style={styles.backBtn}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.push("/intercity")}>
             <Ionicons name="add-outline" size={24} color="#fff" />
           </TouchableOpacity>
         </View>
 
         {!compact && (<View style={styles.summaryRow}>
           {[
-            { label: "Active", value: "1", icon: "ticket", color: "#4ADE80" },
-            { label: "Upcoming", value: "2", icon: "calendar", color: "#FBBF24" },
-            { label: "Total Spent", value: "₹111", icon: "wallet", color: "#A78BFA" },
+            { label: "Active", value: String(activeCount), icon: "ticket", color: "#4ADE80" },
+            { label: "Upcoming", value: String(upcomingCount), icon: "calendar", color: "#FBBF24" },
+            { label: "Total Spent", value: `₹${Math.round(totalSpent)}`, icon: "wallet", color: "#A78BFA" },
           ].map(s => (
             <View key={s.label} style={styles.summaryCard}>
               <Ionicons name={s.icon as any} size={20} color={s.color} />
@@ -163,7 +179,18 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
             </TouchableOpacity>
           </View>
         ) : (
-          filtered.map(b => <View key={b.id} style={columns && { width: "48.5%" }}><TicketCard booking={b} paid={isPaid(b.id)} onShowQR={() => setQrBooking(b)} onPay={() => setPayBooking(b)} /></View>)
+          filtered.map(b => (
+            <View key={b.id} style={columns && { width: "48.5%" }}>
+              <TicketCard
+                booking={b}
+                paid={isPaid(b.id)}
+                onShowQR={() => setQrBooking(b)}
+                onPay={() => setPayBooking(b)}
+                onViewIntercity={() => router.push({ pathname: "/intercity/ticket/[pnr]", params: { pnr: b.pnr } })}
+                onCancel={() => setCancelBooking(b as PaidBooking)}
+              />
+            </View>
+          ))
         )}
       </ScrollView>
       {/* QR Modal */}
@@ -243,14 +270,85 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
           </TransitSheet>
         </View>
       </Modal>
+
+      {/* Cancel Intercity Ticket Modal */}
+      <Modal visible={!!cancelBooking} transparent animationType="slide" onRequestClose={() => setCancelBooking(null)}>
+        <View style={styles.modalOverlay}>
+          <TransitSheet style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Confirm Cancellation</Text>
+              <TouchableOpacity onPress={() => setCancelBooking(null)} style={styles.modalClose}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            {cancelBooking && cancelPreview && (
+              <>
+                <Text style={styles.qrRoute}>{cancelBooking.operatorName ?? cancelBooking.route} · {cancelBooking.from} → {cancelBooking.to}</Text>
+                <Text style={styles.qrHint}>{cancelPreview.slabLabel}</Text>
+                <View style={{ width: "100%", backgroundColor: transit.paper, borderRadius: 14, padding: 14, marginTop: 14, gap: 8 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={styles.detailLabel}>Fare</Text>
+                    <Text style={styles.detailValue}>{cancelBooking.fare}</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={styles.detailLabel}>Cancellation Fee</Text>
+                    <Text style={[styles.detailValue, { color: "#DC2626" }]}>-₹{cancelPreview.cancellationFee}</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: transit.line, paddingTop: 8 }}>
+                    <Text style={styles.detailValue}>Refund Amount</Text>
+                    <Text style={[styles.detailValue, { color: "#059669", fontSize: 16 }]}>₹{cancelPreview.refundAmount}</Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: "row", gap: 10, width: "100%", marginTop: 18 }}>
+                  <TouchableOpacity
+                    style={[styles.payTicketBtn, { flex: 1 }]}
+                    onPress={() => setCancelBooking(null)}
+                  >
+                    <Text style={styles.payTicketText}>Keep Ticket</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.viewTicketBtn, { backgroundColor: "#DC2626" }]}
+                    onPress={() => {
+                      const refund = cancelPreview.refundAmount;
+                      bookingStore.cancelBooking(cancelBooking.pnr, refund);
+                      setCancelBooking(null);
+                      Alert.alert(
+                        "Ticket Cancelled",
+                        refund > 0 ? `₹${refund} credited to Loop Wallet.` : "No refund available"
+                      );
+                    }}
+                  >
+                    <Text style={styles.viewTicketText}>Confirm Cancel</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </TransitSheet>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
-function TicketCard({ booking: b, paid, onShowQR, onPay }: { booking: any; paid: boolean; onShowQR: () => void; onPay: () => void }) {
+function TicketCard({
+  booking: b,
+  paid,
+  onShowQR,
+  onPay,
+  onViewIntercity,
+  onCancel,
+}: {
+  booking: any;
+  paid: boolean;
+  onShowQR: () => void;
+  onPay: () => void;
+  onViewIntercity: () => void;
+  onCancel: () => void;
+}) {
   const isActive = b.status === "Active";
   const isUpcoming = b.status === "Upcoming";
   const isCancelled = b.status === "Cancelled";
+  const isIntercity = Boolean(b.isIntercity);
 
   return (
     <View style={[styles.ticket, isCancelled && styles.ticketCancelled]}>
@@ -305,7 +403,27 @@ function TicketCard({ booking: b, paid, onShowQR, onPay }: { booking: any; paid:
           <Detail icon="map-outline" label="Stops" value={`${b.stops}`} />
         </View>
 
-        {isActive && (
+        {isIntercity && !isCancelled && (
+          <View style={styles.ticketActions}>
+            <TouchableOpacity style={styles.viewTicketBtn} onPress={onViewIntercity}>
+              <Ionicons name="qr-code-outline" size={16} color="#fff" />
+              <Text style={styles.viewTicketText}>View M-Ticket</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.payTicketBtn, { borderColor: "#FECACA", backgroundColor: "#FEF2F2" }]}
+              onPress={onCancel}
+            >
+              <Ionicons name="close-circle-outline" size={16} color="#DC2626" />
+              <Text style={[styles.payTicketText, { color: "#DC2626" }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {isIntercity && isCancelled && (
+          <TouchableOpacity style={[styles.payTicketBtn, { alignSelf: "stretch" }]} onPress={onViewIntercity}>
+            <Text style={styles.payTicketText}>View M-Ticket</Text>
+          </TouchableOpacity>
+        )}
+        {!isIntercity && isActive && (
           <View style={styles.ticketActions}>
             <TouchableOpacity style={styles.viewTicketBtn} onPress={onShowQR}>
               <Ionicons name="qr-code-outline" size={16} color="#fff" />
@@ -325,13 +443,13 @@ function TicketCard({ booking: b, paid, onShowQR, onPay }: { booking: any; paid:
             )}
           </View>
         )}
-        {isUpcoming && !paid && (
+        {!isIntercity && isUpcoming && !paid && (
           <TouchableOpacity style={styles.payTicketBtnFull} onPress={onPay}>
             <Ionicons name="card-outline" size={16} color="#fff" />
             <Text style={styles.viewTicketText}>Pay Now</Text>
           </TouchableOpacity>
         )}
-        {isUpcoming && paid && (
+        {!isIntercity && isUpcoming && paid && (
           <View style={[styles.paidBadge, { alignSelf: "stretch", justifyContent: "center" }]}>
             <Ionicons name="checkmark-circle" size={16} color="#10B981" />
             <Text style={styles.paidBadgeText}>Paid</Text>

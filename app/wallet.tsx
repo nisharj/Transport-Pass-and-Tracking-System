@@ -1,5 +1,5 @@
 import { TransitSheet, Masthead, transit } from '@/components/transit';
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View, StyleSheet, ScrollView, TouchableOpacity,
   StatusBar, Linking, Modal,
@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { walletStore } from "../utils/walletStore";
+import { hydrateStores, walletStore } from "../utils/walletStore";
 import { LocalizedAlert as Alert, LocalizedText as Text } from "../utils/i18n";
 
 
@@ -36,6 +36,21 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
   const [pinEntry, setPinEntry] = useState("");
   const [pinFirst, setPinFirst] = useState("");
   const [hasPin, setHasPin] = useState(walletStore.hasPin());
+  const [balance, setBalance] = useState(walletStore.balance);
+
+  useEffect(() => {
+    void hydrateStores().then(() => {
+      setBalance(walletStore.balance);
+      setHasPin(walletStore.hasPin());
+    });
+    const unsub = walletStore.subscribe(() => {
+      setBalance(walletStore.balance);
+      setHasPin(walletStore.hasPin());
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
 
   const handlePinKey = (k: string) => {
     if (k === "\u232b") { setPinEntry(p => p.slice(0,-1)); return; }
@@ -100,7 +115,7 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
           <View style={styles.balanceCard}>
             <View style={styles.balanceGlow} />
             <Text style={styles.balanceLabel}>Available Balance</Text>
-            <Text style={styles.balanceAmount}>₹239</Text>
+            <Text style={styles.balanceAmount}>₹{balance}</Text>
             <Text style={styles.balanceSubtitle}>Loop Pay</Text>
 
             <View style={styles.balanceStats}>

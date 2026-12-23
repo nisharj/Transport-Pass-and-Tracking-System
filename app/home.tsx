@@ -389,7 +389,17 @@ export default function HomeScreen() {
             </LinearGradient>
 
             {setcRoutes.map((r) => (
-              <View key={r.id} style={styles.setcCard}>
+              <TouchableOpacity
+                key={r.id}
+                style={styles.setcCard}
+                activeOpacity={0.85}
+                onPress={() =>
+                  router.push({
+                    pathname: "/intercity/results",
+                    params: { from: r.from, to: r.to },
+                  })
+                }
+              >
                 <View style={[styles.setcTypeBadge, { backgroundColor: SETC_TYPE_COLOR[r.type] + "18" }]}>
                   <Text style={[styles.setcTypeText, { color: SETC_TYPE_COLOR[r.type] }]}>{r.type}</Text>
                 </View>
@@ -406,8 +416,23 @@ export default function HomeScreen() {
                     <Text style={styles.setcFareSub}>per seat</Text>
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
+            <TouchableOpacity
+              style={styles.intercityCtaBtn}
+              activeOpacity={0.88}
+              onPress={() =>
+                router.push({
+                  pathname: "/intercity",
+                  params: { from: "Coimbatore", to: toStop?.name ?? "Chennai" },
+                })
+              }
+            >
+              <LinearGradient colors={transit.action} style={styles.searchBtnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+                <MaterialCommunityIcons name="bus-side" size={20} color="#fff" />
+                <Text style={styles.searchBtnText}>Book Intercity Buses</Text>
+              </LinearGradient>
+            </TouchableOpacity>
           </View>
   ) : null;
 
@@ -477,6 +502,7 @@ export default function HomeScreen() {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.qaRow}>
               {[
+                { icon: "bus-side", label: "Intercity\nBuses", color: "#0F766E", bg: "#CCFBF1", onPress: () => router.push("/intercity") },
                 { icon: "bus-clock", label: "Live\nTracking", color: transit.blue, bg: transit.ice, onPress: () => router.push("/bus/live") },
                 { icon: "map-marker-path", label: "Trip\nPlanner", color: "#10B981", bg: "#ECFDF5", onPress: () => setActiveTab("Trip Planner") },
                 { icon: "ticket-confirmation-outline", label: "e-Tickets", color: "#7C3AED", bg: "#F5F3FF", onPress: () => handleTabPress("Bookings") },
@@ -595,6 +621,7 @@ export default function HomeScreen() {
               {[
                 { icon: "home-outline", label: "Home", onPress: () => setMenuVisible(false) },
                 { icon: "search-outline", label: "Search Buses", onPress: () => { setMenuVisible(false); router.push("/search"); } },
+                { icon: "bus-outline", label: "Intercity Buses", onPress: () => { setMenuVisible(false); router.push("/intercity"); } },
                 { icon: "map-outline", label: "Trip Planner", onPress: () => { setMenuVisible(false); handleTabPress("Trip Planner"); } },
                 { icon: "time-outline", label: "My Trips", onPress: () => { setMenuVisible(false); handleTabPress("My Trips"); } },
                 { icon: "ticket-outline", label: "Bookings", onPress: () => { setMenuVisible(false); handleTabPress("Bookings"); } },
@@ -896,6 +923,7 @@ const styles = StyleSheet.create({
   setcFareWrap: { alignItems: "flex-end" },
   setcFare: { fontSize: 18, fontWeight: "900", color: transit.blue },
   setcFareSub: { fontSize: 10, color: transit.muted },
+  intercityCtaBtn: { marginTop: 4, borderRadius: 16, overflow: "hidden" },
 
   sectionHeader: { paddingHorizontal: 24, marginTop: 28, marginBottom: 14 },
   sectionTitle: { fontSize: 17, fontWeight: "700", color: transit.ink },

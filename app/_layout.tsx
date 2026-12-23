@@ -1,15 +1,20 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { DesktopNav } from '@/components/desktop-transit';
 import { transit, useDesktopWeb } from '@/components/transit';
 import { LanguageProvider } from '@/utils/i18n';
+import { hydrateStores } from '@/utils/walletStore';
 
 export default function RootLayout() {
   const desktop = useDesktopWeb();
   const path = usePathname();
   const { top } = useSafeAreaInsets();
+  useEffect(() => {
+    void hydrateStores();
+  }, []);
   const auth = ['/phone', '/otp', '/login'].includes(path);
   const full = path === '/' || path === '/login' || path.startsWith('/bus/') || path === '/digital-twin';
   return (

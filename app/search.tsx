@@ -10,6 +10,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { loadRoutes } from "../utils/routes";
+import { findCityByName, isLikelyIntercityDestination } from "../utils/intercity";
 import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from "../utils/i18n";
 import { walletStore, bookingStore, PaidBooking } from "../utils/walletStore";
 
@@ -214,6 +215,11 @@ export default function SearchScreen() {
       q.split(/\s+/).some(w => w.length > 2 && (dest.includes(w) || via.includes(w)));
   });
 
+  const intercityDestCity = useMemo(
+    () => (isLikelyIntercityDestination(destText) ? findCityByName(destText) : undefined),
+    [destText]
+  );
+
   const sorted = [...filtered].sort((a, b) => {
     if (sort === "Earliest") return parseInt(a.time) - parseInt(b.time);
     if (sort === "Least Stops") return a.stops - b.stops;
@@ -303,6 +309,34 @@ export default function SearchScreen() {
             </View>
           )}
         </View>
+
+        {/* Intercity suggestion banner when destination > 50 km */}
+        {intercityDestCity && (
+          <TouchableOpacity
+            style={styles.intercityBanner}
+            activeOpacity={0.88}
+            onPress={() =>
+              router.push({
+                pathname: "/intercity/results",
+                params: {
+                  from: findCityByName(from ?? "")?.name ?? "Coimbatore",
+                  to: intercityDestCity.name,
+                },
+              })
+            }
+          >
+            <LinearGradient colors={transit.action} style={styles.intercityBannerGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+              <MaterialCommunityIcons name="bus-side" size={24} color={transit.mint} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.intercityBannerTitle}>Outside City Limit</Text>
+                <Text style={styles.intercityBannerSub}>Book Intercity Buses to {intercityDestCity.name}</Text>
+              </View>
+              <View style={styles.intercityBannerCta}>
+                <Text style={styles.intercityBannerCtaText}>Book Intercity</Text>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
 
         {/* Bus list / loading / empty */}
         {sorted.length === 0 && loading ? (
@@ -720,4 +754,10 @@ const styles = StyleSheet.create({
   qrHint: { fontSize: 11, color: transit.muted, textAlign: "center", marginBottom: 20 },
   doneBtn: { width: "100%", height: 52, borderRadius: 16, backgroundColor: transit.blue, alignItems: "center", justifyContent: "center" },
   doneBtnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  intercityBanner: { marginHorizontal: 16, marginBottom: 12, borderRadius: 16, overflow: "hidden" },
+  intercityBannerGrad: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  intercityBannerTitle: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  intercityBannerSub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 2 },
+  intercityBannerCta: { backgroundColor: transit.mint, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
+  intercityBannerCtaText: { color: transit.night, fontSize: 11, fontWeight: "800" },
 });
