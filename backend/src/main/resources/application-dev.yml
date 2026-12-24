@@ -1,0 +1,12 @@
+loop:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-change-this-32-plus-byte-jwt-signing-secret-key}
+  otp:
+    dev-expose-hint: ${LOOP_OTP_DEV_EXPOSE_HINT:false}
+  dev-admin:
+    enabled: ${LOOP_DEV_ADMIN_ENABLED:false}
+
+logging:
+  level:
+    com.loop.backend: DEBUG
+    org.springframework.security: INFO

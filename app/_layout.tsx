@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { DesktopNav } from '@/components/desktop-transit';
 import { transit, useDesktopWeb } from '@/components/transit';
 import { LanguageProvider } from '@/utils/i18n';
+import { hydrateSession } from '@/utils/session';
 import { hydrateStores } from '@/utils/walletStore';
 
 export default function RootLayout() {
@@ -14,6 +15,7 @@ export default function RootLayout() {
   const { top } = useSafeAreaInsets();
   useEffect(() => {
     void hydrateStores();
+    void hydrateSession();
   }, []);
   const auth = ['/phone', '/otp', '/login'].includes(path);
   const full = path === '/' || path === '/login' || path.startsWith('/bus/') || path === '/digital-twin';
@@ -21,7 +23,15 @@ export default function RootLayout() {
     <LanguageProvider>
       <View style={{ flex: 1, backgroundColor: desktop ? transit.paper : transit.night }}>
         {desktop && path !== '/' && !auth && <DesktopNav />}
-        <View style={{ flex: 1, width: '100%', maxWidth: full || (desktop && path === '/home') ? undefined : auth ? 520 : 1120, alignSelf: 'center', overflow: 'hidden' }}>
+        <View
+          style={{
+            flex: 1,
+            width: '100%',
+            maxWidth: full || (desktop && (path === '/home' || path === '/choose')) ? undefined : auth ? 520 : 1120,
+            alignSelf: 'center',
+            overflow: 'hidden',
+          }}
+        >
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: transit.paper } }} />
         </View>
         {!full && top > 0 && (

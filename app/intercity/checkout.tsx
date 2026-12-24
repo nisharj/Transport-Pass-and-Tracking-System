@@ -1,8 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  AppState,
-  Linking,
   Modal,
   ScrollView,
   StatusBar,
@@ -15,6 +13,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Masthead, TransitSheet, transit, useDesktopWeb } from '@/components/transit';
+import { UpcomingFeatureModal } from '@/components/upcoming-feature-modal';
+import { featureAvailability, upcomingFeatureCopy } from '@/utils/feature-availability';
 import {
   FLEXI_TICKET_FEE,
   INSURANCE_PER_PASSENGER,
@@ -26,12 +26,69 @@ import {
   type IntercityCheckoutDraft,
 } from '@/utils/intercity';
 import type { IntercityGender, IntercityPassenger } from '@/types/intercity';
-import { bookingStore, walletStore, type PaidBooking } from '@/utils/walletStore';
+import { hydrateStores, walletStore, type PaidBooking } from '@/utils/walletStore';
 import {
   LocalizedAlert as Alert,
   LocalizedText as Text,
   LocalizedTextInput as TextInput,
 } from '@/utils/i18n';
+
+function createIntercityBookingRecord(params: {
+  draft: IntercityCheckoutDraft;
+  passengers: IntercityPassenger[];
+  payableAmount: number;
+  insurance: boolean;
+  flexiTicket: boolean;
+  promoCode?: string;
+  discount: number;
+  method: 'Wallet' | 'UPI';
+  phone: string;
+  email: string;
+}): PaidBooking {
+  const ts = Date.now();
+  const now = new Date(ts);
+  const pnr = generateIntercityPnr();
+  const txnRef = `TXN${ts.toString().slice(-8)}`;
+  const { draft, passengers, payableAmount } = params;
+  return {
+    id: `IC_${ts}`,
+    route: draft.bus.operatorShort,
+    from: draft.bus.fromCity,
+    to: draft.bus.toCity,
+    date: formatRelativeDateLabel(draft.bus.travelDateIso),
+    time: draft.boardingPoint.time,
+    seat: passengers.map((p) => p.seatLabel).join(', '),
+    fare: `₹${payableAmount}`,
+    status: 'Upcoming',
+    pnr,
+    stops: 0,
+    tab: 'Upcoming',
+    paidAt: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    txnRef,
+    isIntercity: true,
+    operatorName: draft.bus.operatorName,
+    busType: draft.bus.busType,
+    busRegNo: draft.bus.busRegNo,
+    boardingPoint: draft.boardingPoint,
+    droppingPoint: draft.droppingPoint,
+    passengers,
+    conductorName: draft.bus.conductorName,
+    conductorPhone: draft.bus.conductorPhone,
+    departureIso: draft.bus.departureIso,
+    arrivalTime: draft.bus.arrivalDisplay,
+    duration: draft.bus.durationDisplay,
+    insurance: params.insurance,
+    flexiTicket: params.flexiTicket,
+    promoCode: params.promoCode,
+    discount: params.discount,
+    farePaidNumeric: payableAmount,
+    paymentMethod: params.method,
+    travelDateIso: draft.bus.travelDateIso,
+    contactPhone: `+91 ${params.phone}`,
+    contactEmail: params.email.trim(),
+    liveTracking: draft.bus.liveTracking,
+  };
+}
 
 export default function IntercityCheckoutScreen() {
   const router = useRouter();
@@ -55,11 +112,10 @@ export default function IntercityCheckoutScreen() {
   const [walletBal, setWalletBal] = useState(walletStore.balance);
   const [pinModal, setPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
-
-  const pendingUpiRef = useRef<boolean>(false);
-  const appStateRef = useRef(AppState.currentState);
+  const [upiModalVisible, setUpiModalVisible] = useState(false);
 
   useEffect(() => {
+    void hydrateStores().then(() => setWalletBal(walletStore.balance));
     const unsub = walletStore.subscribe(() => setWalletBal(walletStore.balance));
     return () => {
       unsub();
@@ -104,68 +160,32 @@ export default function IntercityCheckoutScreen() {
 
   const finalizeBooking = async (method: 'Wallet' | 'UPI') => {
     if (!draft) return;
-    const pnr = generateIntercityPnr();
-    const txnRef = `TXN${Date.now().toString().slice(-8)}`;
-    const now = new Date();
-    const booking: PaidBooking = {
-      id: `IC_${Date.now()}`,
-      route: draft.bus.operatorShort,
-      from: draft.bus.fromCity,
-      to: draft.bus.toCity,
-      date: formatRelativeDateLabel(draft.bus.travelDateIso),
-      time: draft.boardingPoint.time,
-      seat: passengers.map((p) => p.seatLabel).join(', '),
-      fare: `₹${payableAmount}`,
-      status: 'Upcoming',
-      pnr,
-      stops: 0,
-      tab: 'Upcoming',
-      paidAt: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-      txnRef,
-      isIntercity: true,
-      operatorName: draft.bus.operatorName,
-      busType: draft.bus.busType,
-      busRegNo: draft.bus.busRegNo,
-      boardingPoint: draft.boardingPoint,
-      droppingPoint: draft.droppingPoint,
+    const booking = createIntercityBookingRecord({
+      draft,
       passengers,
-      conductorName: draft.bus.conductorName,
-      conductorPhone: draft.bus.conductorPhone,
-      departureIso: draft.bus.departureIso,
-      arrivalTime: draft.bus.arrivalDisplay,
-      duration: draft.bus.durationDisplay,
+      payableAmount,
       insurance,
       flexiTicket,
       promoCode: appliedPromo?.code,
       discount,
-      farePaidNumeric: payableAmount,
-      paymentMethod: method,
-      travelDateIso: draft.bus.travelDateIso,
-      contactPhone: `+91 ${phone}`,
-      contactEmail: email.trim(),
-      liveTracking: draft.bus.liveTracking,
-    };
-
-    if (method === 'Wallet') {
-      walletStore.deduct(payableAmount);
-    }
-    bookingStore.add(booking);
-    await clearCheckoutDraft();
-    router.replace({ pathname: '/intercity/ticket/[pnr]', params: { pnr } });
-  };
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (appStateRef.current.match(/inactive|background/) && nextState === 'active') {
-        if (pendingUpiRef.current) {
-          pendingUpiRef.current = false;
-          void finalizeBooking('UPI');
-        }
-      }
-      appStateRef.current = nextState;
+      method,
+      phone,
+      email,
     });
-    return () => sub.remove();
-  });
+
+    const result = walletStore.payBookingFromWallet(payableAmount, booking);
+    if (!result.ok) {
+      Alert.alert(
+        result.reason === 'insufficient_balance' ? 'Insufficient Balance' : 'Payment Failed',
+        result.reason === 'insufficient_balance'
+          ? 'Please top up your wallet.'
+          : 'Unable to complete demo wallet checkout.'
+      );
+      return;
+    }
+    await clearCheckoutDraft();
+    router.replace({ pathname: '/intercity/ticket/[pnr]', params: { pnr: booking.pnr } });
+  };
 
   const updatePassenger = <K extends keyof IntercityPassenger>(
     index: number,
@@ -209,50 +229,22 @@ export default function IntercityCheckoutScreen() {
     return true;
   };
 
-  const launchUpiPayment = async () => {
-    if (!draft) return;
-    const pa = encodeURIComponent(walletStore.linkedUpi);
-    const pn = encodeURIComponent('Loop Intercity');
-    const tn = encodeURIComponent(`${draft.bus.operatorShort} ${draft.bus.fromCity}-${draft.bus.toCity}`);
-    const am = payableAmount.toFixed(2);
-    const tezUrl = `tez://upi/pay?pa=${pa}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
-    const upiUrl = `upi://pay?pa=${pa}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
-    pendingUpiRef.current = true;
-    try {
-      const canTez = await Linking.canOpenURL(tezUrl);
-      if (canTez) {
-        await Linking.openURL(tezUrl);
-        return;
-      }
-      const canUpi = await Linking.canOpenURL(upiUrl);
-      if (canUpi) {
-        await Linking.openURL(upiUrl);
-        return;
-      }
-      pendingUpiRef.current = false;
-      Alert.alert('No UPI App Found', 'Please install Google Pay or any UPI app.');
-    } catch {
-      pendingUpiRef.current = false;
-      Alert.alert('Payment Failed', 'Could not open a UPI app.');
-    }
-  };
-
   const handlePayPress = () => {
     if (!validateForm()) return;
-    if (paymentMethod === 'Wallet') {
-      if (walletBal < payableAmount) {
-        Alert.alert('Insufficient Balance', 'Please top up your wallet.');
-        return;
-      }
-      if (walletStore.hasPin()) {
-        setPinInput('');
-        setPinModal(true);
-      } else {
-        void finalizeBooking('Wallet');
-      }
+    if (paymentMethod === 'UPI' || !featureAvailability.payments.unverifiedUpi && paymentMethod !== 'Wallet') {
+      setUpiModalVisible(true);
       return;
     }
-    void launchUpiPayment();
+    if (walletBal < payableAmount) {
+      Alert.alert('Insufficient Balance', 'Please top up your wallet.');
+      return;
+    }
+    if (walletStore.hasPin()) {
+      setPinInput('');
+      setPinModal(true);
+    } else {
+      void finalizeBooking('Wallet');
+    }
   };
 
   const handlePinKey = (k: string) => {
@@ -567,20 +559,20 @@ export default function IntercityCheckoutScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.payOption, paymentMethod === 'UPI' && styles.payOptionActive]}
-            onPress={() => setPaymentMethod('UPI')}
+            style={[styles.payOption, { opacity: 0.65 }]}
+            onPress={() => setUpiModalVisible(true)}
           >
             <Ionicons
-              name={paymentMethod === 'UPI' ? 'radio-button-on' : 'radio-button-off'}
+              name="radio-button-off"
               size={20}
-              color={paymentMethod === 'UPI' ? transit.blue : '#94A3B8'}
+              color="#94A3B8"
             />
             <View style={[styles.payIcon, { backgroundColor: '#EFF6FF' }]}>
               <MaterialCommunityIcons name="bank-transfer" size={22} color="#1D4ED8" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.payTitle}>Pay via Google Pay / UPI</Text>
-              <Text style={styles.paySub}>Google Pay · PhonePe · Paytm · Any UPI app</Text>
+              <Text style={styles.paySub}>Coming soon — disabled in demo mode</Text>
             </View>
           </TouchableOpacity>
 
@@ -642,6 +634,16 @@ export default function IntercityCheckoutScreen() {
           </TransitSheet>
         </View>
       </Modal>
+
+      {upiModalVisible && (
+        <UpcomingFeatureModal
+          visible
+          title={upcomingFeatureCopy.upi.title}
+          message={upcomingFeatureCopy.upi.message}
+          icon={upcomingFeatureCopy.upi.icon}
+          onDismiss={() => setUpiModalVisible(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }

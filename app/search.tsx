@@ -2,17 +2,19 @@ import { TransitSheet, Masthead, transit } from '@/components/transit';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, ActivityIndicator, Modal, Linking,
+  StatusBar, ActivityIndicator, Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
+import { UpcomingFeatureModal } from "@/components/upcoming-feature-modal";
+import { featureAvailability, upcomingFeatureCopy } from "../utils/feature-availability";
 import { loadRoutes } from "../utils/routes";
 import { findCityByName, isLikelyIntercityDestination } from "../utils/intercity";
 import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from "../utils/i18n";
-import { walletStore, bookingStore, PaidBooking } from "../utils/walletStore";
+import { walletStore, hydrateStores, PaidBooking } from "../utils/walletStore";
 
 function getArrivalTime(minutesFromNow: number, language: 'en' | 'ta') {
   const mins = typeof minutesFromNow === "number" && !isNaN(minutesFromNow) ? minutesFromNow : 0;
@@ -63,7 +65,7 @@ const SORT_OPTIONS = ["Best Match", "Earliest", "Least Stops", "Least Crowded"];
 
 export default function SearchScreen() {
   const router = useRouter();
-  const { language } = useTranslation();
+  const { language, t } = useTranslation();
   const { destination, from } = useLocalSearchParams<{ destination: string; from: string }>();
 
   const [allBuses, setAllBuses] = useState(DEFAULT_BUSES as any[]);
@@ -105,8 +107,10 @@ export default function SearchScreen() {
   const [pinInput, setPinInput] = useState("");
   const [pinStep, setPinStep] = useState(false);
   const [ticketBooking, setTicketBooking] = useState<PaidBooking | null>(null);
+  const [upiDisabledModal, setUpiDisabledModal] = useState(false);
 
   useEffect(() => {
+    void hydrateStores().then(() => setWalletBal(walletStore.balance));
     const unsub = walletStore.subscribe(() => setWalletBal(walletStore.balance));
     return () => {
       unsub();
@@ -119,6 +123,43 @@ export default function SearchScreen() {
     setPinStep(false);
   };
 
+  const commitWalletTicket = (bus: any) => {
+    const amt = Number(bus.fare) || 10;
+    const txnRef = "TXN" + Date.now().toString().slice(-8);
+    const pnr = "RW" + Date.now().toString().slice(-8);
+    const now = new Date();
+    const paid: PaidBooking = {
+      id: "S" + Date.now(),
+      route: bus.route,
+      from: bus.title,
+      to: bus.destination,
+      date: now.toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-IN', { day: "numeric", month: "short" }),
+      time: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
+      seat: "—",
+      fare: `₹${amt}`,
+      status: "Active",
+      pnr,
+      stops: bus.stops ?? 0,
+      tab: "Active",
+      paidAt: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
+      txnRef,
+      farePaidNumeric: amt,
+      paymentMethod: "Wallet",
+    };
+    const result = walletStore.payBookingFromWallet(amt, paid);
+    if (!result.ok) {
+      Alert.alert(
+        result.reason === "insufficient_balance" ? "Insufficient Balance" : "Payment Failed",
+        result.reason === "insufficient_balance" ? "Please top up your wallet." : "Could not complete wallet payment."
+      );
+      return;
+    }
+    setPayBus(null);
+    setPinStep(false);
+    setPinInput("");
+    setTicketBooking(paid);
+  };
+
   const handleWalletPay = () => {
     if (!payBus) return;
     if (walletStore.hasPin() && !pinStep) { setPinStep(true); return; }
@@ -127,61 +168,13 @@ export default function SearchScreen() {
       setPinInput("");
       return;
     }
-    const amt = Number(payBus.fare) || 10;
-    if (walletBal < amt) { Alert.alert("Insufficient Balance", "Please top up your wallet."); return; }
-    walletStore.deduct(amt);
-    const txnRef = "TXN" + Date.now().toString().slice(-8);
-    const pnr = "RW" + Date.now().toString().slice(-8);
-    const now = new Date();
-    const paid: PaidBooking = {
-      id: "S" + Date.now(),
-      route: payBus.route,
-      from: payBus.title,
-      to: payBus.destination,
-      date: now.toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-IN', { day: "numeric", month: "short" }),
-      time: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
-      seat: "—",
-      fare: `₹${amt}`,
-      status: "Active",
-      pnr,
-      stops: payBus.stops ?? 0,
-      tab: "Active",
-      paidAt: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
-      txnRef,
-    };
-    bookingStore.add(paid);
-    setPayBus(null);
-    setPinStep(false);
-    setPinInput("");
-    setTicketBooking(paid);
+    commitWalletTicket(payBus);
   };
 
-  const handleGPay = async () => {
-    if (!payBus) return;
-    const amt = (Number(payBus.fare ?? 0) || 0).toFixed(2);
-    const pa  = encodeURIComponent(walletStore.linkedUpi);
-    const pn  = encodeURIComponent("Loop Fare");
-    const tn  = encodeURIComponent(`Route ${payBus.route} - ${payBus.title} to ${payBus.destination}`);
-    const tezUrl  = `tez://upi/pay?pa=${pa}&pn=${pn}&am=${amt}&cu=INR&tn=${tn}`;
-    const upiUrl  = `upi://pay?pa=${pa}&pn=${pn}&am=${amt}&cu=INR&tn=${tn}&mode=00&purpose=00`;
-    const gpayStore = `https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.paisa.user`;
-    setPayBus(null);
-    try {
-      const canTez = await Linking.canOpenURL(tezUrl);
-      if (canTez) { Linking.openURL(tezUrl); return; }
-      const canUpi = await Linking.canOpenURL(upiUrl);
-      if (canUpi) { Linking.openURL(upiUrl); return; }
-      // GPay not installed — offer to install
-      Alert.alert(
-        "Google Pay not found",
-        "Install Google Pay to pay via UPI.",
-        [
-          { text: "Install", onPress: () => Linking.openURL(gpayStore) },
-          { text: "Cancel", style: "cancel" },
-        ]
-      );
-    } catch {
-      Alert.alert("Payment Failed", "Could not open a UPI app.");
+  const handleGPay = () => {
+    if (!featureAvailability.payments.unverifiedUpi) {
+      setPayBus(null);
+      setUpiDisabledModal(true);
     }
   };
 
@@ -245,7 +238,7 @@ export default function SearchScreen() {
 
       {/* Header */}
       <Masthead style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}>
           <Ionicons name="arrow-back" size={22} color="#fff" />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
@@ -310,29 +303,23 @@ export default function SearchScreen() {
           )}
         </View>
 
-        {/* Intercity suggestion banner when destination > 50 km */}
+        {/* Outside city limit explanation banner when destination > 50 km */}
         {intercityDestCity && (
           <TouchableOpacity
             style={styles.intercityBanner}
             activeOpacity={0.88}
-            onPress={() =>
-              router.push({
-                pathname: "/intercity/results",
-                params: {
-                  from: findCityByName(from ?? "")?.name ?? "Coimbatore",
-                  to: intercityDestCity.name,
-                },
-              })
-            }
+            onPress={() => router.push('/choose')}
           >
             <LinearGradient colors={transit.action} style={styles.intercityBannerGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
               <MaterialCommunityIcons name="bus-side" size={24} color={transit.mint} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.intercityBannerTitle}>Outside City Limit</Text>
-                <Text style={styles.intercityBannerSub}>Book Intercity Buses to {intercityDestCity.name}</Text>
+                <Text style={styles.intercityBannerSub}>
+                  {`${t("Local buses don't operate to")} ${t(intercityDestCity.name)}. ${t("Choose Bus Booking from Loop Home.")}`}
+                </Text>
               </View>
               <View style={styles.intercityBannerCta}>
-                <Text style={styles.intercityBannerCtaText}>Book Intercity</Text>
+                <Text style={styles.intercityBannerCtaText}>Loop home</Text>
               </View>
             </LinearGradient>
           </TouchableOpacity>
@@ -474,20 +461,20 @@ export default function SearchScreen() {
                 </TouchableOpacity>
 
                 {/* View wallet link */}
-                <TouchableOpacity style={styles.viewWalletRow} onPress={() => { setPayBus(null); router.back(); }}>
+                <TouchableOpacity style={styles.viewWalletRow} onPress={() => { setPayBus(null); router.push('/wallet'); }}>
                   <Ionicons name="wallet-outline" size={15} color={transit.blue} />
                   <Text style={styles.viewWalletText}>View Wallet & Top Up</Text>
                   <Ionicons name="chevron-forward" size={14} color={transit.blue} />
                 </TouchableOpacity>
 
-                {/* UPI Pay */}
-                <TouchableOpacity style={styles.payOption} onPress={handleGPay} activeOpacity={0.85}>
+                {/* UPI Pay (disabled in demo mode) */}
+                <TouchableOpacity style={[styles.payOption, { opacity: 0.65 }]} onPress={handleGPay} activeOpacity={0.85}>
                   <View style={[styles.payOptionIcon, { backgroundColor: "#F5F8F9" }]}>
                     <Text style={styles.gpayG}>↗</Text>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.payOptionTitle}>Pay via UPI</Text>
-                    <Text style={styles.payOptionSub}>Google Pay · PhonePe · Paytm · Any UPI app</Text>
+                    <Text style={styles.payOptionSub}>Coming soon — disabled in demo mode</Text>
                   </View>
                   <View style={styles.payBadge}><Text style={styles.payBadgeText}>₹{payBus.fare}</Text></View>
                 </TouchableOpacity>
@@ -523,30 +510,7 @@ export default function SearchScreen() {
                                 Alert.alert("Wrong PIN", "Incorrect PIN. Try again.");
                                 setPinInput("");
                               } else {
-                                const amt = Number(payBus.fare) || 10;
-                                walletStore.deduct(amt);
-                                const txnRef = "TXN" + Date.now().toString().slice(-8);
-                                const pnr = "RW" + Date.now().toString().slice(-8);
-                                const now = new Date();
-                                const paid: PaidBooking = {
-                                  id: "S" + Date.now(),
-                                  route: payBus.route,
-                                  from: payBus.title,
-                                  to: payBus.destination,
-                                  date: now.toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-IN', { day: "numeric", month: "short" }),
-                                  time: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
-                                  seat: "—",
-                                  fare: `₹${amt}`,
-                                  status: "Active",
-                                  pnr,
-                                  stops: payBus.stops ?? 0,
-                                  tab: "Active",
-                                  paidAt: now.toLocaleTimeString(language === 'ta' ? 'ta-IN' : 'en-IN', { hour: "2-digit", minute: "2-digit" }),
-                                  txnRef,
-                                };
-                                bookingStore.add(paid);
-                                setPayBus(null); setPinStep(false); setPinInput("");
-                                setTicketBooking(paid);
+                                commitWalletTicket(payBus);
                               }
                             }
                           }}
@@ -624,6 +588,16 @@ export default function SearchScreen() {
           </View>
         </View>
       </Modal>
+
+      {upiDisabledModal && (
+        <UpcomingFeatureModal
+          visible
+          title={upcomingFeatureCopy.upi.title}
+          message={upcomingFeatureCopy.upi.message}
+          icon={upcomingFeatureCopy.upi.icon}
+          onDismiss={() => setUpiDisabledModal(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }

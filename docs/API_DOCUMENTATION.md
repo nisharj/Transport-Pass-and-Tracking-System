@@ -1,0 +1,65 @@
+# Loop – API Documentation
+
+## 1. Current Frontend Client Integration (Phase 0–1)
+
+Base URL is configured via `EXPO_PUBLIC_API_BASE_URL` (defaults to `http://localhost:8080` in `.env.example`), with request timeout `EXPO_PUBLIC_API_TIMEOUT_MS` (`2500` ms default).
+
+| Endpoint | Protocol / Method | Client Helper | Current Status |
+|---|---|---|---|
+| `/api/routes` | REST `GET` | `utils/routes.ts` (`loadRoutes`) | Calls backend with timeout; returns `[]` fallback when offline |
+| `/api/stops/nearby` | REST `GET` | `utils/places.ts` (`fetchNearbyBusStops`) | Falls back to Overpass API → 25 static Coimbatore stops |
+| `/api/stops/search` | REST `GET` | `utils/places.ts` (`autocompleteBusStop`) | Falls back to Overpass + Nominatim → local stop filter |
+| `/api/buses/nearby` | REST `GET` | `utils/tracking.ts` (`fetchLiveBusesNearby`) | Calls backend; home merges fallback defaults |
+| `/api/buses/route/{routeNo}` | REST `GET` | `utils/tracking.ts` (`fetchLiveBusesByRoute`) | Helper defined; awaiting Phase 7 wiring |
+| `/api/buses/location` | REST `POST` | `utils/tracking.ts` (`pushDriverLocation`) | Helper defined; awaiting Phase 7 wiring |
+| `/api/sos` | REST `POST` | `app/home.tsx` | Calls `${API_BASE}/api/sos` with 2.5s timeout; alerts on failure |
+| `/api/intercity/buses` | REST `GET` | `utils/intercity.ts` (`searchIntercityBuses`) | Falls back to deterministic mock schedule when backend absent |
+| `/api/intercity/buses/{busId}` | REST `GET` | `utils/intercity.ts` (`getIntercityBusById`) | Falls back to deterministic mock bus details |
+| `/ws/websocket` | WebSocket / STOMP | `utils/tracking.ts` (`subscribeLiveBus`) | Client stub ready for Phase 6–7 server broker |
+
+---
+
+## 2. Planned Backend REST & STOMP APIs (Phases 2–7)
+
+### Phase 2 – Authentication (`/api/v1/auth`, `/api/v1/me`)
+- `POST /api/v1/auth/register` — Register passenger or agency account
+- `POST /api/v1/auth/login` — Verified login issuing access + refresh tokens
+- `POST /api/v1/auth/otp/request` & `POST /api/v1/auth/otp/verify` — Verified OTP flow (isolated `dev` profile adapter when external SMS provider is absent)
+- `POST /api/v1/auth/refresh` — Refresh token rotation
+- `POST /api/v1/auth/logout` — Revoke refresh token
+- `GET /api/v1/me` & `PATCH /api/v1/me` — Read/update current user profile and language (`en`/`ta`)
+
+### Phase 3 – Agency & Admin Operations (`/api/v1/agency/**`, `/api/v1/admin/**`)
+- Agency CRUD (agency-scoped ownership enforced on every endpoint):
+  - `POST/GET/PUT /api/v1/agency/profile`
+  - `POST/GET/PUT /api/v1/agency/vehicles` (including `VehicleSeat` layout & paired-seat adjacency)
+  - `POST/GET/PUT /api/v1/agency/drivers`
+  - `POST/GET/PUT /api/v1/agency/routes` (with ordered `RouteStop` boarding/dropping points)
+  - `POST/GET/PATCH /api/v1/agency/trips` (schedule trip, update departure/delay/breakdown/start/complete)
+  - `GET /api/v1/agency/bookings`, `GET /api/v1/agency/stats`
+- Admin approval workflow (`ROLE_ADMIN` only):
+  - `GET /api/v1/admin/approvals`
+  - `POST /api/v1/admin/approvals/{id}/approve`
+  - `POST /api/v1/admin/approvals/{id}/reject`
+  - `POST /api/v1/admin/approvals/{id}/request-corrections`
+  - `POST /api/v1/admin/entities/{type}/{id}/suspend` & `.../reactivate`
+  - `GET /api/v1/admin/users`, `GET /api/v1/admin/trips`, `GET /api/v1/admin/bookings`, `GET /api/v1/admin/audit-logs`
+
+### Phase 4 – Seat Inventory & Holds (`/api/v1/trips/**`, `/api/v1/holds/**`)
+- `GET /api/v1/trips/search` — Search only approved & non-suspended trips
+- `GET /api/v1/trips/{tripId}/seats` — Live seat map with hold status & female-adjacent restriction indicators (no passenger PII)
+- `POST /api/v1/trips/{tripId}/holds` — Atomic group hold with consistent-order pessimistic lock & adjacency check
+- `DELETE /api/v1/holds/{holdId}` — Explicit hold release
+
+### Phase 5 – Checkout, Wallet, Tickets & Refunds (`/api/v1/checkout`, `/api/v1/bookings`, `/api/v1/wallet`)
+- `POST /api/v1/checkout/orders` — Server fare calc + idempotent payment order creation
+- `POST /api/v1/payments/verify` & `POST /api/v1/payments/webhook` — Provider-verified payment confirmation & late-success reconciliation
+- `GET /api/v1/bookings`, `GET /api/v1/bookings/{pnr}`, `POST /api/v1/bookings/{pnr}/cancel` — Idempotent cancellation & refund
+- `GET /api/v1/tickets/{pnr}/verify` — Conductor QR validation
+- `GET /api/v1/wallet`, `GET /api/v1/wallet/transactions`
+
+### Phase 6–7 – Simulation, Real-Time Tracking & Notifications
+- Dev-only Simulation (`/api/v1/dev/simulation/**`): start/pause/resume/stop/reset, clock control, trigger overdue delay check, breakdown, recovery, cancellation.
+- WebSocket/STOMP topics: `/topic/trips/{tripId}/status`, `/topic/trips/{tripId}/location`, `/user/queue/notifications`.
+- Notifications REST: `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`.
+- GPS Ingestion: `POST /api/v1/telemetry/gps` (device/agency authenticated, timestamp validated).

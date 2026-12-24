@@ -1,5 +1,5 @@
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useMemo } from "react";
 import {
   View, StyleSheet, ScrollView, TouchableOpacity,
   useWindowDimensions, StatusBar, Share, Modal, Animated,
@@ -113,7 +113,7 @@ export default function LiveTrackingScreen() {
     last: i === routeCoords.length - 1,
   }));
 
-  const liveMapHtml = buildLiveMapHTML(routeCoords);
+  const liveMapHtml = useMemo(() => buildLiveMapHTML(routeCoords), [routeCoords]);
 
   const webRef = useRef<WebView>(null);
   const [pulseAnim] = useState(() => new Animated.Value(1));
@@ -172,7 +172,7 @@ export default function LiveTrackingScreen() {
       <SafeAreaView style={styles.safeArea} pointerEvents="box-none">
         <LinearGradient colors={["rgba(0,107,96,0.95)", "rgba(16,44,48,0.85)", "transparent"]} style={styles.headerGrad}>
           <View style={styles.header}>
-            <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
+            <TouchableOpacity style={styles.headerBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}>
               <Ionicons name="arrow-back" size={24} color="#fff" />
             </TouchableOpacity>
             <View style={styles.headerCenter}>

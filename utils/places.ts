@@ -138,10 +138,14 @@ export async function fetchNearbyBusStops(
 
 // Check if a destination is within ~50km of user (city-level check)
 
-// Works worldwide — no hardcoded city bounds
+const DEFAULT_CITY_COORDS = { lat: 11.0168, lng: 76.9558 };
+
+// Works worldwide — falls back to Coimbatore city center when GPS is denied
 export function isWithinCity(lat: number, lng: number, userLat = 0, userLng = 0): boolean {
-  if (userLat === 0 && userLng === 0) return true;
-  return haversineMetres(userLat, userLng, lat, lng) <= 50000;
+  if (lat === 0 && lng === 0) return true;
+  const originLat = userLat === 0 && userLng === 0 ? DEFAULT_CITY_COORDS.lat : userLat;
+  const originLng = userLat === 0 && userLng === 0 ? DEFAULT_CITY_COORDS.lng : userLng;
+  return haversineMetres(originLat, originLng, lat, lng) <= 50000;
 }
 
 // Geocode any place name worldwide using Nominatim (free, no key)

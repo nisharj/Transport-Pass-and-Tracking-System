@@ -1,0 +1,19 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+loop:
+  cookie:
+    secure: ${LOOP_COOKIE_SECURE:true}
+    same-site: ${LOOP_COOKIE_SAME_SITE:Lax}
+  otp:
+    dev-expose-hint: false
+  dev-admin:
+    enabled: false

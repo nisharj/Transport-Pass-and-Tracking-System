@@ -11,15 +11,18 @@ import { Ionicons, MaterialCommunityIcons, Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as Location from "expo-location";
+import { API_BASE } from "../utils/api";
 import { loadRoutes } from "../utils/routes";
 import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from "../utils/i18n";
 import { featureAvailability, upcomingFeatureCopy } from "../utils/feature-availability";
 import { UpcomingFeatureModal } from "../components/upcoming-feature-modal";
 import { fetchLiveBusesNearby } from "../utils/tracking";
+import { isLikelyIntercityDestination, filterCities } from "../utils/intercity";
+import { hydrateSession, sessionStore } from "../utils/session";
 import {
   fetchNearbyBusStops, autocompleteBusStop, geocodePlace,
-  isWithinCity, FALLBACK_STOPS, SETC_ROUTES,
-  BusStop, SETCRoute,
+  isWithinCity, FALLBACK_STOPS,
+  BusStop,
 } from "../utils/places";
 import MyTripsScreen from "./trips";
 import BookingsScreen from "./bookings";
@@ -51,12 +54,6 @@ const TAB_ICONS: Record<string, [string, string]> = {
 
 };
 
-const SETC_TYPE_COLOR: Record<string, string> = {
-  "Ultra Deluxe": "#7C3AED",
-  "Express":      "#006B60",
-  "Ordinary":     "#10B981",
-};
-
 const subscribe = () => () => {};
 
 export default function HomeScreen() {
@@ -68,7 +65,8 @@ export default function HomeScreen() {
   const split = hydrated && (width >= 900 || (width >= 680 && height < 500)) && fontScale <= 1.15;
   const router = useRouter();
   const params = useLocalSearchParams<{ guest?: string }>();
-  const isGuest = hydrated && params.guest === "true";
+  const [session, setSession] = useState(sessionStore.getSession());
+  const isGuest = hydrated && (params.guest === "true" || (params.guest !== "false" && session.isGuest));
 
   const [location, setLocation] = useState("Fetching location...");
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -82,7 +80,6 @@ export default function HomeScreen() {
   const [toSuggestions, setToSuggestions] = useState<BusStop[]>([]);
   const [showToDropdown, setShowToDropdown] = useState(false);
   const [isOutsideCity, setIsOutsideCity] = useState(false);
-  const [setcRoutes, setSetcRoutes] = useState<SETCRoute[]>([]);
 
   const [buses, setBuses] = useState(DEFAULT_BUSES as any[]);
   const [activeTab, setActiveTab] = useState("Home");
@@ -96,11 +93,27 @@ export default function HomeScreen() {
   const toDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fromDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => {
+    void hydrateSession().then(setSession);
+    return sessionStore.subscribe(() => setSession(sessionStore.getSession()));
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
+      let active = true;
       loadRoutes().then((adminRoutes) => {
-        setBuses([...DEFAULT_BUSES, ...adminRoutes.map((r: any) => ({ ...r, id: String(r.id ?? r.busId ?? Math.random()) }))]);
+        if (!active || adminRoutes.length === 0) return;
+        setBuses((prev) => {
+          const seen = new Set(prev.map((b) => String(b.id)));
+          const additions = adminRoutes
+            .map((r: any) => ({ ...r, id: String(r.id ?? r.busId ?? r.route) }))
+            .filter((r) => !seen.has(r.id));
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
       });
+      return () => {
+        active = false;
+      };
     }, [])
   );
 
@@ -167,13 +180,31 @@ export default function HomeScreen() {
       .filter(s => s.name.toLowerCase().includes(q.toLowerCase()))
       .map(s => ({ ...s, distance: Math.round(((s.lat - lat) ** 2 + (s.lng - lng) ** 2) * 111000) }))
       .sort((a, b) => a.distance - b.distance);
-    setSuggestions(local);
+    const cityMatches: BusStop[] = q.trim().length >= 2
+      ? filterCities(q)
+          .filter(c => c.id !== 'cbe' && !local.some(s => s.name.toLowerCase() === c.name.toLowerCase()))
+          .slice(0, 4)
+          .map(c => ({
+            id: `city_${c.id}`,
+            name: c.name,
+            address: c.state,
+            lat: c.lat,
+            lng: c.lng,
+          }))
+      : [];
+    setSuggestions([...local, ...cityMatches]);
     // Also fire async search for more results
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (q.length >= 2) {
       debounceRef.current = setTimeout(async () => {
         const results = await autocompleteBusStop(q, lat, lng);
-        setSuggestions(results);
+        const merged = [...results];
+        for (const cm of cityMatches) {
+          if (!merged.some(s => s.name.toLowerCase() === cm.name.toLowerCase())) {
+            merged.push(cm);
+          }
+        }
+        setSuggestions(merged);
       }, 400);
     }
   };
@@ -199,13 +230,16 @@ export default function HomeScreen() {
       if (coords) { lat = coords.lat; lng = coords.lng; }
     }
 
-    if (lat !== 0 && !isWithinCity(lat, lng, userCoords?.lat ?? 0, userCoords?.lng ?? 0)) {
-      setIsOutsideCity(true);
-      setSetcRoutes(SETC_ROUTES);
-    } else {
-      setIsOutsideCity(false);
-      setSetcRoutes([]);
-    }
+    const originLat = userCoords?.lat ?? 11.0168;
+    const originLng = userCoords?.lng ?? 76.9558;
+    const outside =
+      (lat !== 0 && !isWithinCity(lat, lng, originLat, originLng)) ||
+      isLikelyIntercityDestination(stop.name, originLat, originLng);
+    setIsOutsideCity(outside);
+  };
+
+  const openChooser = () => {
+    router.push(isGuest ? { pathname: "/choose", params: { guest: "true" } } : "/choose");
   };
 
   const navigateToBus = (bus: any) => {
@@ -240,7 +274,17 @@ export default function HomeScreen() {
   if (activeTab === "Trip Planner") return <TripPlannerScreen  onBack={() => setActiveTab("Home")} />;
 
   const handleSearch = () => {
-    if (!toStop) { Alert.alert("Select Destination", "Please select a destination stop from the list."); return; }
+    if (!toStop) {
+      const originLat = userCoords?.lat ?? 11.0168;
+      const originLng = userCoords?.lng ?? 76.9558;
+      if (toQuery.trim() && isLikelyIntercityDestination(toQuery.trim(), originLat, originLng)) {
+        setShowToDropdown(false);
+        setIsOutsideCity(true);
+        return;
+      }
+      Alert.alert("Select Destination", "Please select a destination stop from the list.");
+      return;
+    }
     router.push({ pathname: "/search", params: { destination: toStop.name, from: fromStop?.name ?? location } });
   };
 
@@ -378,69 +422,42 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
   );
-  const intercity = isOutsideCity ? (
-    <View style={styles.setcPanel}>
-            <LinearGradient colors={transit.action} style={styles.setcBanner} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-              <Ionicons name="information-circle" size={22} color="#fff" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.setcBannerTitle}>Outside City Limit</Text>
-                <Text style={styles.setcBannerSub}>Town buses don&apos;t ply this route. Showing SETC / TNSTC intercity buses.</Text>
-              </View>
-            </LinearGradient>
-
-            {setcRoutes.map((r) => (
-              <TouchableOpacity
-                key={r.id}
-                style={styles.setcCard}
-                activeOpacity={0.85}
-                onPress={() =>
-                  router.push({
-                    pathname: "/intercity/results",
-                    params: { from: r.from, to: r.to },
-                  })
-                }
-              >
-                <View style={[styles.setcTypeBadge, { backgroundColor: SETC_TYPE_COLOR[r.type] + "18" }]}>
-                  <Text style={[styles.setcTypeText, { color: SETC_TYPE_COLOR[r.type] }]}>{r.type}</Text>
-                </View>
-                <View style={styles.setcRow}>
-                  <View style={[styles.setcRouteBadge, { backgroundColor: SETC_TYPE_COLOR[r.type] }]}>
-                    <Text style={styles.setcRouteNo}>{r.routeNo}</Text>
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={styles.setcTitle}>{r.from} → {r.to}</Text>
-                    <Text style={styles.setcSub}>Every {r.frequency} · {r.duration}</Text>
-                  </View>
-                  <View style={styles.setcFareWrap}>
-                    <Text style={styles.setcFare}>{r.fare}</Text>
-                    <Text style={styles.setcFareSub}>per seat</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={styles.intercityCtaBtn}
-              activeOpacity={0.88}
-              onPress={() =>
-                router.push({
-                  pathname: "/intercity",
-                  params: { from: "Coimbatore", to: toStop?.name ?? "Chennai" },
-                })
-              }
-            >
-              <LinearGradient colors={transit.action} style={styles.searchBtnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-                <MaterialCommunityIcons name="bus-side" size={20} color="#fff" />
-                <Text style={styles.searchBtnText}>Book Intercity Buses</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
+  const outsideCityNotice = isOutsideCity ? (
+    <View style={[styles.outsideCityCard, desktop && { marginHorizontal: 0 }]}>
+      <LinearGradient colors={transit.action} style={styles.setcBanner} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+        <Ionicons name="information-circle" size={24} color="#fff" />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.setcBannerTitle}>Outside City Limit</Text>
+          <Text style={styles.setcBannerSub}>
+            Local town buses operate only within Coimbatore. For outstation travel, switch to Bus Booking on Loop Home.
+          </Text>
+        </View>
+      </LinearGradient>
+      <View style={styles.outsideCityActions}>
+        <TouchableOpacity style={styles.outsideCityHomeBtn} onPress={openChooser} activeOpacity={0.85}>
+          <Ionicons name="apps-outline" size={16} color="#fff" />
+          <Text style={styles.outsideCityHomeText}>Loop Home</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.outsideCityClearBtn}
+          onPress={() => {
+            setToStop(null);
+            setToQuery("");
+            setIsOutsideCity(false);
+          }}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.outsideCityClearText}>Clear</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   ) : null;
 
   return (
     <SafeAreaView style={[styles.safeArea, !desktop && wide && { flexDirection: "row-reverse" }]}>
       <StatusBar barStyle="light-content" backgroundColor={transit.blue} />
 
-      {desktop ? <DesktopDashboard planner={planner} intercity={intercity} buses={filteredBuses}
+      {desktop ? <DesktopDashboard planner={planner} intercity={outsideCityNotice} buses={filteredBuses}
         destination={toStop?.name} onBus={navigateToBus} onMenu={() => setMenuVisible(true)}
         onSafety={() => setSosVisible(true)} /> : (
       <ScrollView style={{ flex: 1, backgroundColor: transit.paper }}
@@ -454,12 +471,18 @@ export default function HomeScreen() {
             <TouchableOpacity accessibilityLabel="Open menu" style={styles.headerIcon} onPress={() => setMenuVisible(true)}>
               <Ionicons name="menu" size={28} color="#fff" />
             </TouchableOpacity>
-            <View style={styles.logoContainer}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={t("Loop home")}
+              style={styles.logoContainer}
+              onPress={openChooser}
+              activeOpacity={0.8}
+            >
               <View style={styles.logoCircle}>
                 <MaterialCommunityIcons name="bus" size={22} color="#fff" />
               </View>
               <Text style={[styles.logoText, styles.logoBold]}>Loop</Text>
-            </View>
+            </TouchableOpacity>
             <TouchableOpacity accessibilityLabel="Service alerts" style={styles.headerIcon} onPress={() => Alert.alert("Service alerts", "No active alerts in your area.")}>
               <Ionicons name="notifications-outline" size={26} color="#fff" />
 
@@ -475,12 +498,18 @@ export default function HomeScreen() {
                   <Ionicons name="location" size={12} color="#fff" />
                   <Text style={styles.locationPillText} numberOfLines={1}>{location}</Text>
                 </View>
-              {isGuest && (
-                <TouchableOpacity style={styles.loginBadge} onPress={() => router.replace("/login")}>
-                  <Feather name="log-in" size={14} color={transit.blue} />
-                  <Text style={styles.loginBadgeText}>Login</Text>
-                </TouchableOpacity>
-              )}
+                <View style={styles.heroBadgeRow}>
+                  <TouchableOpacity style={styles.homeChip} onPress={openChooser}>
+                    <Ionicons name="arrow-back" size={13} color={transit.mint} />
+                    <Text style={styles.homeChipText}>Loop Home</Text>
+                  </TouchableOpacity>
+                  {isGuest && (
+                    <TouchableOpacity style={styles.loginBadge} onPress={() => router.replace("/login")}>
+                      <Feather name="log-in" size={14} color={transit.blue} />
+                      <Text style={styles.loginBadgeText}>Login</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
               {hydrated && width >= 310 && height >= 500 && fontScale < 1.4 && (
                 <View style={{ width: split ? "88%" : width < 370 ? "35%" : "42%", maxWidth: 270, aspectRatio: 1.57 }}><CityBus /></View>
@@ -492,83 +521,81 @@ export default function HomeScreen() {
           </View>
         </Masthead>
 
-        {intercity}
+        {outsideCityNotice}
 
         {/* QUICK ACTIONS */}
-        {!isOutsideCity && (
-          <>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Quick actions</Text>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.qaRow}>
-              {[
-                { icon: "bus-side", label: "Intercity\nBuses", color: "#0F766E", bg: "#CCFBF1", onPress: () => router.push("/intercity") },
-                { icon: "bus-clock", label: "Live\nTracking", color: transit.blue, bg: transit.ice, onPress: () => router.push("/bus/live") },
-                { icon: "map-marker-path", label: "Trip\nPlanner", color: "#10B981", bg: "#ECFDF5", onPress: () => setActiveTab("Trip Planner") },
-                { icon: "ticket-confirmation-outline", label: "e-Tickets", color: "#7C3AED", bg: "#F5F3FF", onPress: () => handleTabPress("Bookings") },
-                { icon: "star-outline", label: "Saved\nRoutes", color: "#F59E0B", bg: "#FFFBEB", onPress: () => handleTabPress("My Trips") },
-                { icon: "bell-alert-outline", label: "Alerts", color: "#EF4444", bg: "#FEF2F2", onPress: () => Alert.alert("Service Alerts", "No active alerts in your area.") },
-              ].map((q) => (
-                <TouchableOpacity key={q.label} style={[styles.qaCard, wide && { flex: 1 }]} onPress={q.onPress} activeOpacity={0.8}>
-                  <View style={[styles.qaIcon, { backgroundColor: q.bg }]}>
-                    <MaterialCommunityIcons name={q.icon as any} size={24} color={q.color} />
-                  </View>
-                  <Text style={styles.qaLabel}>{q.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            {/* LIVE BUSES */}
-            <View style={styles.liveCard}>
-              <View style={styles.liveHeader}>
-                <View style={styles.liveDot} />
-                <Text style={styles.liveTitle}>
-                  {toStop ? `Buses to "${toStop.name}"` : "Live buses nearby"}
-                </Text>
-                <TouchableOpacity style={styles.mapBtn} onPress={() => router.push("/digital-twin")}>
-                  <Text style={styles.mapBtnText}>Map</Text>
-                  <Ionicons name="map-outline" size={16} color={transit.blue} />
-                </TouchableOpacity>
-              </View>
-
-              {filteredBuses.length === 0 ? (
-                <View style={styles.noBuses}>
-                  <MaterialCommunityIcons name="bus-alert" size={40} color="#CBD5E1" />
-                  <Text style={styles.noBusesText}>No buses found for &ldquo;{toStop?.name}&rdquo;</Text>
+        <>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Quick actions</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.qaRow}>
+            {[
+              { icon: "bus-clock", label: "Live\nTracking", color: transit.blue, bg: transit.ice, onPress: () => router.push("/bus/live") },
+              { icon: "map-marker-path", label: "Trip\nPlanner", color: "#10B981", bg: "#ECFDF5", onPress: () => setActiveTab("Trip Planner") },
+              { icon: "ticket-confirmation-outline", label: "e-Tickets", color: "#7C3AED", bg: "#F5F3FF", onPress: () => handleTabPress("Bookings") },
+              { icon: "wallet-outline", label: "Wallet", color: "#0F766E", bg: "#CCFBF1", onPress: () => handleTabPress("Wallet") },
+              { icon: "star-outline", label: "Saved\nRoutes", color: "#F59E0B", bg: "#FFFBEB", onPress: () => handleTabPress("My Trips") },
+              { icon: "bell-alert-outline", label: "Alerts", color: "#EF4444", bg: "#FEF2F2", onPress: () => Alert.alert("Service Alerts", "No active alerts in your area.") },
+            ].map((q) => (
+              <TouchableOpacity key={q.label} style={[styles.qaCard, wide && { flex: 1 }]} onPress={q.onPress} activeOpacity={0.8}>
+                <View style={[styles.qaIcon, { backgroundColor: q.bg }]}>
+                  <MaterialCommunityIcons name={q.icon as any} size={24} color={q.color} />
                 </View>
-              ) : (
-                filteredBuses.filter(bus => bus && bus.route != null).map((bus, i) => (
-                  <BusRow key={bus.id ?? i} {...bus} onPress={() => navigateToBus(bus)} />
-                ))
-              )}
+                <Text style={styles.qaLabel}>{q.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
-              <TouchableOpacity style={styles.moreBuses} onPress={() => Alert.alert("More Buses", "Loading more buses...")}>
-                <Ionicons name="radio-outline" size={18} color={transit.blue} />
-                <Text style={styles.moreBusesText}>Show More Buses</Text>
-                <Ionicons name="chevron-down" size={18} color={transit.blue} />
+          {/* LIVE BUSES */}
+          <View style={styles.liveCard}>
+            <View style={styles.liveHeader}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveTitle}>
+                {toStop ? `Buses to "${toStop.name}"` : "Live buses nearby"}
+              </Text>
+              <TouchableOpacity style={styles.mapBtn} onPress={() => router.push("/digital-twin")}>
+                <Text style={styles.mapBtnText}>Map</Text>
+                <Ionicons name="map-outline" size={16} color={transit.blue} />
               </TouchableOpacity>
             </View>
 
-            {/* WOMEN SAFETY BANNER */}
-            <TouchableOpacity style={styles.safetyBanner} onPress={() => setSosVisible(true)} activeOpacity={0.9}>
-              <LinearGradient colors={["#FF4D8D", "#C2185B"]} style={styles.safetyGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-                <View style={styles.safetyIconWrap}>
-                  <Ionicons name="shield-checkmark" size={32} color="#fff" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.safetyTitle}>Women Safety — SOS</Text>
-                  <Text style={styles.safetySub}>Tap to call helpline or share location instantly</Text>
-                </View>
-                <View style={styles.sosChip}><Text style={styles.sosChipText}>SOS</Text></View>
-              </LinearGradient>
-            </TouchableOpacity>
+            {filteredBuses.length === 0 ? (
+              <View style={styles.noBuses}>
+                <MaterialCommunityIcons name="bus-alert" size={40} color="#CBD5E1" />
+                <Text style={styles.noBusesText}>No buses found for &ldquo;{toStop?.name}&rdquo;</Text>
+              </View>
+            ) : (
+              filteredBuses.filter(bus => bus && bus.route != null).map((bus, i) => (
+                <BusRow key={bus.id ?? i} {...bus} onPress={() => navigateToBus(bus)} />
+              ))
+            )}
 
-            <View style={styles.tipsCard}>
-              <Text style={styles.tipsTitle}>💡 Travel Tip</Text>
-              <Text style={styles.tipsTxt}>Bus 21C is less crowded before 8 AM. Plan your trip early to avoid rush hour.</Text>
-            </View>
-          </>
-        )}
+            <TouchableOpacity style={styles.moreBuses} onPress={() => Alert.alert("More Buses", "Loading more buses...")}>
+              <Ionicons name="radio-outline" size={18} color={transit.blue} />
+              <Text style={styles.moreBusesText}>Show More Buses</Text>
+              <Ionicons name="chevron-down" size={18} color={transit.blue} />
+            </TouchableOpacity>
+          </View>
+
+          {/* WOMEN SAFETY BANNER */}
+          <TouchableOpacity style={styles.safetyBanner} onPress={() => setSosVisible(true)} activeOpacity={0.9}>
+            <LinearGradient colors={["#FF4D8D", "#C2185B"]} style={styles.safetyGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+              <View style={styles.safetyIconWrap}>
+                <Ionicons name="shield-checkmark" size={32} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.safetyTitle}>Women Safety — SOS</Text>
+                <Text style={styles.safetySub}>Tap to call helpline or share location instantly</Text>
+              </View>
+              <View style={styles.sosChip}><Text style={styles.sosChipText}>SOS</Text></View>
+            </LinearGradient>
+          </TouchableOpacity>
+
+          <View style={styles.tipsCard}>
+            <Text style={styles.tipsTitle}>💡 Travel Tip</Text>
+            <Text style={styles.tipsTxt}>Bus 21C is less crowded before 8 AM. Plan your trip early to avoid rush hour.</Text>
+          </View>
+        </>
       </ScrollView>)}
 
       {/* SIDE DRAWER */}
@@ -619,9 +646,9 @@ export default function HomeScreen() {
               </TouchableOpacity>
               <Text style={styles.drawerSectionLabel}>MENU</Text>
               {[
-                { icon: "home-outline", label: "Home", onPress: () => setMenuVisible(false) },
+                { icon: "apps-outline", label: "Loop Home", onPress: () => { setMenuVisible(false); openChooser(); } },
+                { icon: "home-outline", label: "Local Buses", onPress: () => setMenuVisible(false) },
                 { icon: "search-outline", label: "Search Buses", onPress: () => { setMenuVisible(false); router.push("/search"); } },
-                { icon: "bus-outline", label: "Intercity Buses", onPress: () => { setMenuVisible(false); router.push("/intercity"); } },
                 { icon: "map-outline", label: "Trip Planner", onPress: () => { setMenuVisible(false); handleTabPress("Trip Planner"); } },
                 { icon: "time-outline", label: "My Trips", onPress: () => { setMenuVisible(false); handleTabPress("My Trips"); } },
                 { icon: "ticket-outline", label: "Bookings", onPress: () => { setMenuVisible(false); handleTabPress("Bookings"); } },
@@ -713,9 +740,12 @@ export default function HomeScreen() {
               { icon: "call", label: "Call 1091 — Women Helpline", color: "#EC4899", bg: "#FDF2F8", onPress: () => Linking.openURL("tel:1091") },
               { icon: "location", label: "Share My Location", color: transit.blue, bg: transit.ice, onPress: async () => {
                 setSosVisible(false);
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 2500);
                 try {
-                  const response = await fetch("http://172.50.9.61:8080/api/sos", {
+                  const response = await fetch(`${API_BASE}/api/sos`, {
                     method: "POST",
+                    signal: controller.signal,
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                       passengerId: "passenger_" + Date.now(),
@@ -728,6 +758,8 @@ export default function HomeScreen() {
                   Alert.alert("Request received", "Loop received your SOS request.");
                 } catch {
                   Alert.alert("Could not confirm delivery", "The SOS request may not have reached Loop.");
+                } finally {
+                  clearTimeout(timer);
                 }
               }},
               { icon: "warning", label: "Report an Incident", color: "#F59E0B", bg: "#FFFBEB", onPress: () => { setSosVisible(false); setSelectedIncident(""); setReportText(""); setReportVisible(true); } },
@@ -820,7 +852,7 @@ export default function HomeScreen() {
             <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected: isActive }} style={[styles.bottomTab, wide && { flex: 0, minHeight: 64 }, isActive && { backgroundColor: transit.ice }]} onPress={() => handleTabPress(tab)}>
               {isActive && <View style={styles.activeTabIndicator} />}
               <Ionicons name={(isActive ? activeIcon : inactiveIcon) as any} size={24} color={isActive ? transit.blue : transit.muted} />
-              <Text style={[styles.bottomLabel, isActive && styles.bottomLabelActive]}>{tab}</Text>
+              <Text style={[styles.bottomLabel, isActive && styles.bottomLabelActive]} numberOfLines={2}>{tab}</Text>
             </TouchableOpacity>
           );
         })}
@@ -878,6 +910,9 @@ const styles = StyleSheet.create({
   locationPillText: { color: "#fff", fontSize: 11, fontWeight: "600", flexShrink: 1 },
   loginBadge: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#fff", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginTop: 4 },
   loginBadgeText: { color: transit.blue, fontWeight: "700", fontSize: 13 },
+  heroBadgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 },
+  homeChip: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(255,255,255,0.16)", borderWidth: 1, borderColor: "rgba(189,250,120,0.45)", paddingHorizontal: 11, paddingVertical: 7, borderRadius: 20, marginTop: 4 },
+  homeChipText: { color: "#fff", fontWeight: "700", fontSize: 12 },
 
   searchCard: { marginHorizontal: 20, marginTop: 0, backgroundColor: "#fff", borderRadius: 20, padding: 18, elevation: 5, shadowColor: transit.night, shadowOpacity: 0.07, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, zIndex: 10 },
   locationRow: { flexDirection: "row", alignItems: "center", minHeight: 56 },
@@ -908,22 +943,15 @@ const styles = StyleSheet.create({
   fromDropdownHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: transit.paper },
   fromDropdownTitle: { fontSize: 14, fontWeight: "700", color: transit.ink },
 
-  setcPanel: { marginHorizontal: 20, marginTop: 16 },
-  setcBanner: { borderRadius: 16, padding: 14, flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
+  outsideCityCard: { marginHorizontal: 20, marginTop: 16, backgroundColor: "#fff", borderRadius: 18, padding: 14, borderWidth: 1, borderColor: transit.line, gap: 12 },
+  setcBanner: { borderRadius: 14, padding: 14, flexDirection: "row", alignItems: "center", gap: 12 },
   setcBannerTitle: { color: "#fff", fontSize: 14, fontWeight: "800" },
   setcBannerSub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 2, lineHeight: 17 },
-  setcCard: { backgroundColor: "#fff", borderRadius: 18, padding: 14, marginBottom: 10, elevation: 3, shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 8 },
-  setcTypeBadge: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 8, marginBottom: 8 },
-  setcTypeText: { fontSize: 11, fontWeight: "700" },
-  setcRow: { flexDirection: "row", alignItems: "center" },
-  setcRouteBadge: { width: 72, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  setcRouteNo: { color: "#fff", fontSize: 13, fontWeight: "800" },
-  setcTitle: { fontSize: 14, fontWeight: "700", color: transit.ink },
-  setcSub: { fontSize: 12, color: "#64748B", marginTop: 2 },
-  setcFareWrap: { alignItems: "flex-end" },
-  setcFare: { fontSize: 18, fontWeight: "900", color: transit.blue },
-  setcFareSub: { fontSize: 10, color: transit.muted },
-  intercityCtaBtn: { marginTop: 4, borderRadius: 16, overflow: "hidden" },
+  outsideCityActions: { flexDirection: "row", gap: 10 },
+  outsideCityHomeBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: transit.blue, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 14 },
+  outsideCityHomeText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  outsideCityClearBtn: { borderRadius: 12, borderWidth: 1, borderColor: transit.line, paddingVertical: 11, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: transit.paper },
+  outsideCityClearText: { color: transit.ink, fontSize: 13, fontWeight: "700" },
 
   sectionHeader: { paddingHorizontal: 24, marginTop: 28, marginBottom: 14 },
   sectionTitle: { fontSize: 17, fontWeight: "700", color: transit.ink },
@@ -1027,6 +1055,6 @@ const styles = StyleSheet.create({
   bottomNav: { minHeight: 68, backgroundColor: "white", flexDirection: "row", padding: 6 },
   bottomTab: { borderRadius: 16, paddingBottom: 6, flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 8 },
   activeTabIndicator: { position: "absolute", top: 0, width: 24, height: 3, borderRadius: 2, backgroundColor: transit.blue },
-  bottomLabel: { fontSize: 10, color: transit.muted, marginTop: 4, fontWeight: "500" },
+  bottomLabel: { fontSize: 10, color: transit.muted, marginTop: 4, fontWeight: "500", textAlign: "center" },
   bottomLabelActive: { color: transit.blue, fontWeight: "700" },
 });

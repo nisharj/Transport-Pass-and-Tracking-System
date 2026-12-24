@@ -2,21 +2,21 @@ import { TransitSheet, Masthead, transit } from '@/components/transit';
 import React, { useEffect, useState } from "react";
 import {
   View, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Linking, Modal,
+  StatusBar, Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { hydrateStores, walletStore } from "../utils/walletStore";
-import { LocalizedAlert as Alert, LocalizedText as Text } from "../utils/i18n";
+import { UpcomingFeatureModal } from '@/components/upcoming-feature-modal';
+import { featureAvailability, upcomingFeatureCopy } from "../utils/feature-availability";
+import { hydrateStores, walletStore, type WalletLedgerEntry } from "../utils/walletStore";
+import { LocalizedAlert as Alert, LocalizedText as Text, useTranslation } from "../utils/i18n";
 
 
 const TOPUP_AMOUNTS = ["₹50", "₹100", "₹200", "₹500"];
 
-const GPAY_UPI_ID = "knanthinik2006@oksbi";
-
-const TRANSACTIONS = [
+const SEED_TRANSACTIONS = [
   { id: "1", title: "Bus Fare — Route 1A",    subtitle: "Gandhipuram → Ukkadam",    amount: "-₹18", date: "Today, 9:20 AM",      type: "debit",  icon: "bus" },
   { id: "2", title: "Wallet Top-up",           subtitle: "UPI — Google Pay",          amount: "+₹200", date: "Yesterday, 6:00 PM", type: "credit", icon: "wallet" },
   { id: "3", title: "Bus Fare — Route 6D",    subtitle: "Singanallur → Gandhipuram", amount: "-₹22", date: "Yesterday, 6:45 PM",  type: "debit",  icon: "bus" },
@@ -29,6 +29,7 @@ const TRANSACTIONS = [
 
 export default function WalletScreen({ onBack }: { onBack?: () => void }) {
   const router = useRouter();
+  const { t } = useTranslation();
   const [selectedAmount, setSelectedAmount] = useState("₹100");
   const [gpayLinked] = useState(true);
   const [pinModal, setPinModal] = useState(false);
@@ -37,15 +38,22 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
   const [pinFirst, setPinFirst] = useState("");
   const [hasPin, setHasPin] = useState(walletStore.hasPin());
   const [balance, setBalance] = useState(walletStore.balance);
+  const [linkedUpi, setLinkedUpi] = useState(walletStore.linkedUpi);
+  const [ledger, setLedger] = useState<WalletLedgerEntry[]>(walletStore.transactions);
+  const [upiDisabledModal, setUpiDisabledModal] = useState(false);
 
   useEffect(() => {
     void hydrateStores().then(() => {
       setBalance(walletStore.balance);
       setHasPin(walletStore.hasPin());
+      setLinkedUpi(walletStore.linkedUpi);
+      setLedger([...walletStore.transactions]);
     });
     const unsub = walletStore.subscribe(() => {
       setBalance(walletStore.balance);
       setHasPin(walletStore.hasPin());
+      setLinkedUpi(walletStore.linkedUpi);
+      setLedger([...walletStore.transactions]);
     });
     return () => {
       unsub();
@@ -79,20 +87,37 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
     }
   };
 
-  const openGPay = async () => {
-    const amount = selectedAmount.replace("\u20b9", "");
-    const note = encodeURIComponent("Loop Wallet Top-up");
-    const upiUrl = `upi://pay?pa=${GPAY_UPI_ID}&pn=Loop&am=${amount}&cu=INR&tn=${note}`;
-    const intentUrl = `intent://pay?pa=${GPAY_UPI_ID}&pn=Loop&am=${amount}&cu=INR&tn=${note}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`;
-    Linking.openURL(intentUrl).catch(() =>
-      Linking.openURL(upiUrl).catch(() =>
-        Alert.alert("No UPI App Found", "Please install Google Pay or any UPI app.")
-      )
-    );
+  const openGPay = () => {
+    if (!featureAvailability.payments.unverifiedUpi) {
+      setUpiDisabledModal(true);
+    }
   };
 
-  const credits = TRANSACTIONS.filter(t => t.type === "credit").reduce((s, t) => s + parseInt(t.amount.replace(/[^0-9]/g, "")), 0);
-  const debits  = TRANSACTIONS.filter(t => t.type === "debit").reduce((s, t)  => s + parseInt(t.amount.replace(/[^0-9]/g, "")), 0);
+  const handleDemoTopUp = () => {
+    const amount = parseInt(selectedAmount.replace(/[^0-9]/g, ""), 10) || 100;
+    walletStore.credit(amount, {
+      title: "Demo Wallet Top-up",
+      subtitle: "Controlled test credit",
+      icon: "wallet",
+    });
+    Alert.alert("Wallet Credited", `₹${amount} ${t("added to demo Loop Wallet.")}`);
+  };
+
+  const transactions = [
+    ...ledger.map((tx) => ({
+      id: tx.id,
+      title: tx.title,
+      subtitle: tx.subtitle,
+      amount: `${tx.type === "credit" ? "+" : "-"}₹${tx.amount}`,
+      date: tx.date,
+      type: tx.type,
+      icon: tx.icon,
+    })),
+    ...SEED_TRANSACTIONS,
+  ];
+
+  const credits = transactions.filter(t => t.type === "credit").reduce((s, t) => s + parseInt(t.amount.replace(/[^0-9]/g, ""), 10), 0);
+  const debits  = transactions.filter(t => t.type === "debit").reduce((s, t)  => s + parseInt(t.amount.replace(/[^0-9]/g, ""), 10), 0);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -103,11 +128,14 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
         {/* HERO BALANCE CARD */}
         <Masthead style={styles.hero}>
           <View style={styles.heroHeader}>
-            <TouchableOpacity style={styles.backBtn} onPress={onBack ?? (() => router.back())}>
+            <TouchableOpacity style={styles.backBtn} onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/choose")))}>
               <Ionicons name="arrow-back" size={22} color="#fff" />
             </TouchableOpacity>
             <Text style={styles.heroTitle}>My Wallet</Text>
-            <TouchableOpacity style={styles.backBtn}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => Alert.alert("Demo Wallet", "Test balance ₹239 and default PIN 1234 are active for controlled testing.")}
+            >
               <Ionicons name="help-circle-outline" size={22} color="#fff" />
             </TouchableOpacity>
           </View>
@@ -140,12 +168,12 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
           {/* Quick actions */}
           <View style={styles.quickActions}>
             {[
-              { icon: "add-circle-outline", label: "Add Money" },
-              { icon: "send-outline",       label: "Pay Fare"  },
-              { icon: "time-outline",       label: "History"   },
-              { icon: "gift-outline",       label: "Offers"    },
+              { icon: "add-circle-outline", label: "Add Money", onPress: handleDemoTopUp },
+              { icon: "send-outline",       label: "Pay Fare",  onPress: () => router.push("/choose") },
+              { icon: "time-outline",       label: "History",   onPress: () => router.push("/bookings") },
+              { icon: "refresh-outline",    label: "Reset ₹239", onPress: () => { void walletStore.resetDemoFixture(); Alert.alert("Demo Reset", "Wallet balance reset to ₹239 and test bookings cleared."); } },
             ].map(a => (
-              <TouchableOpacity key={a.label} style={styles.quickAction}>
+              <TouchableOpacity key={a.label} style={styles.quickAction} onPress={a.onPress}>
                 <View style={styles.quickActionIcon}>
                   <Ionicons name={a.icon as any} size={22} color={transit.blue} />
                 </View>
@@ -167,14 +195,12 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
                 <Text style={[styles.gpayLogoText, { color: "#34A853" }]}>y</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.linkedName}>Google Pay</Text>
-                <Text style={styles.linkedSub}>UPI · {GPAY_UPI_ID}</Text>
+                <Text style={styles.linkedName}>Google Pay (Demo)</Text>
+                <Text style={styles.linkedSub}>UPI · {linkedUpi}</Text>
               </View>
-              <View style={[styles.linkedBadge, gpayLinked && styles.linkedBadgeActive]}>
-                <View style={[styles.linkedDot, gpayLinked && styles.linkedDotActive]} />
-                <Text style={[styles.linkedBadgeText, gpayLinked && styles.linkedBadgeTextActive]}>
-                  {gpayLinked ? "Linked" : "Link"}
-                </Text>
+              <View style={[styles.linkedBadge, !gpayLinked && styles.linkedBadgeActive]}>
+                <View style={styles.linkedDot} />
+                <Text style={styles.linkedBadgeText}>Coming soon</Text>
               </View>
             </View>
           </View>
@@ -195,8 +221,8 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
             ))}
           </View>
 
-          {/* Pay via GPay */}
-          <TouchableOpacity style={styles.gpayBtn} onPress={openGPay} activeOpacity={0.85}>
+          {/* Pay via GPay (disabled in demo mode) */}
+          <TouchableOpacity style={[styles.gpayBtn, { opacity: 0.65 }]} onPress={openGPay} activeOpacity={0.85}>
             <View style={styles.gpayBtnLogo}>
               <Text style={[styles.gpayLogoText, { fontSize: 13 }]}>G</Text>
               <Text style={[styles.gpayLogoText, { fontSize: 13, color: "#EA4335" }]}>P</Text>
@@ -204,10 +230,10 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
               <Text style={[styles.gpayLogoText, { fontSize: 13, color: "#34A853" }]}>y</Text>
             </View>
             <Text style={styles.gpayBtnText}>Pay {selectedAmount} via Google Pay</Text>
-            <Ionicons name="chevron-forward" size={18} color="#1A73E8" />
+            <Text style={{ fontSize: 11, fontWeight: "700", color: transit.muted }}>Coming soon</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.topupBtn} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.topupBtn} onPress={handleDemoTopUp} activeOpacity={0.85}>
             <LinearGradient colors={transit.action} style={styles.topupBtnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
               <Ionicons name="add-circle-outline" size={20} color="#fff" />
               <Text style={styles.topupBtnText}>Add {selectedAmount} to Wallet</Text>
@@ -239,7 +265,7 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
             <Text style={styles.offerTitle}>🎉 Get ₹25 Cashback</Text>
             <Text style={styles.offerSub}>Add ₹200 or more and get instant cashback</Text>
           </View>
-          <TouchableOpacity style={styles.offerBtn}>
+          <TouchableOpacity style={styles.offerBtn} onPress={() => Alert.alert("Demo Offer", "Cashback campaigns will activate when verified server payments are connected.")}>
             <Text style={styles.offerBtnText}>Claim</Text>
           </TouchableOpacity>
         </LinearGradient>
@@ -248,14 +274,14 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Transactions</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push("/bookings")}>
               <Text style={styles.seeAll}>See All</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.txList}>
-            {TRANSACTIONS.map((tx, i) => (
-              <View key={tx.id} style={[styles.txRow, i < TRANSACTIONS.length - 1 && styles.txBorder]}>
+            {transactions.map((tx, i) => (
+              <View key={tx.id} style={[styles.txRow, i < transactions.length - 1 && styles.txBorder]}>
                 <View style={[styles.txIcon, { backgroundColor: tx.type === "credit" ? "#ECFDF5" : transit.ice }]}>
                   <Ionicons name={tx.icon as any} size={18} color={tx.type === "credit" ? "#10B981" : transit.blue} />
                 </View>
@@ -309,6 +335,16 @@ export default function WalletScreen({ onBack }: { onBack?: () => void }) {
           </TransitSheet>
         </View>
       </Modal>
+
+      {upiDisabledModal && (
+        <UpcomingFeatureModal
+          visible
+          title={upcomingFeatureCopy.upi.title}
+          message={upcomingFeatureCopy.upi.message}
+          icon={upcomingFeatureCopy.upi.icon}
+          onDismiss={() => setUpiDisabledModal(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }

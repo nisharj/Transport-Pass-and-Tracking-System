@@ -129,16 +129,24 @@ export default function IntercitySearchHub() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <Masthead style={[styles.hero, desktop && styles.heroDesktop]}>
           <View style={styles.headerRow}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/choose'))}
+            >
               <Ionicons name="arrow-back" size={22} color="#fff" />
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroTitle}>Intercity Buses</Text>
               <Text style={styles.heroSub}>Long-distance buses across Tamil Nadu & South India</Text>
             </View>
-            <View style={styles.badgePill}>
-              <MaterialCommunityIcons name="bus-side" size={18} color={transit.mint} />
-            </View>
+            <TouchableOpacity
+              style={styles.badgePill}
+              accessibilityRole="button"
+              accessibilityLabel={t('Loop home')}
+              onPress={() => router.push('/choose')}
+            >
+              <Ionicons name="home-outline" size={20} color={transit.mint} />
+            </TouchableOpacity>
           </View>
         </Masthead>
 

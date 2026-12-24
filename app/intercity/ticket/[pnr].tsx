@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Linking,
   Modal,
   ScrollView,
@@ -28,17 +29,22 @@ export default function IntercityTicketScreen() {
   const [booking, setBooking] = useState<PaidBooking | undefined>(() =>
     pnr ? bookingStore.getByPnr(pnr) : undefined
   );
+  const [hydrating, setHydrating] = useState(!booking);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
   useEffect(() => {
+    let active = true;
     void hydrateStores().then(() => {
+      if (!active) return;
       if (pnr) setBooking(bookingStore.getByPnr(pnr));
+      setHydrating(false);
     });
     const unsub = bookingStore.subscribe(() => {
       if (pnr) setBooking(bookingStore.getByPnr(pnr));
     });
     return () => {
+      active = false;
       unsub();
     };
   }, [pnr]);
@@ -55,11 +61,27 @@ export default function IntercityTicketScreen() {
     [booking?.departureIso, booking?.flexiTicket, booking?.status, farePaid]
   );
 
+  if (hydrating && !booking) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <Masthead style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/choose')}>
+            <Ionicons name="arrow-back" size={22} color="#fff" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>M-Ticket</Text>
+        </Masthead>
+        <View style={styles.emptyWrap}>
+          <ActivityIndicator size="large" color={transit.blue} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (!booking) {
     return (
       <SafeAreaView style={styles.container}>
         <Masthead style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/home')}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/choose')}>
             <Ionicons name="arrow-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>M-Ticket</Text>
@@ -282,7 +304,7 @@ export default function IntercityTicketScreen() {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity style={styles.homeLinkBtn} onPress={() => router.replace('/home')}>
+          <TouchableOpacity style={styles.homeLinkBtn} onPress={() => router.replace('/choose')}>
             <Text style={styles.homeLinkText}>Back to Home</Text>
           </TouchableOpacity>
         </View>

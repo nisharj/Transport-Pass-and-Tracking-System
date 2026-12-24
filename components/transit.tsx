@@ -52,11 +52,18 @@ export function CityBus() {
   );
 }
 
+const subscribeToHydration = () => () => {};
+
+export function useHydrated() {
+  return useSyncExternalStore(subscribeToHydration, () => true, () => false);
+}
+
 export function useTransitLayout() {
   const { width, height, fontScale } = useWindowDimensions();
+  const hydrated = useHydrated();
   return {
-    columns: width >= 820 * Math.max(fontScale, 1),
-    compact: height < 540 || fontScale > 1.4,
+    columns: hydrated && width >= 820 * Math.max(fontScale, 1),
+    compact: hydrated && (height < 540 || fontScale > 1.4),
   };
 }
 
@@ -76,9 +83,8 @@ export function TransitSheet({ children, style }: ViewProps) {
   );
 }
 
-const subscribeToHydration = () => () => {};
 export function useDesktopWeb() {
   const { width, fontScale } = useWindowDimensions();
-  const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  const hydrated = useHydrated();
   return hydrated && Platform.OS === 'web' && width >= 900 * Math.max(1, fontScale);
 }

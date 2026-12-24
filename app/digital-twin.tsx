@@ -75,8 +75,12 @@ export default function DigitalTwinScreen() {
   }, [highlightRoute]);
 
   useEffect(() => {
+    const initTimer = setTimeout(() => setTime(new Date()), 0);
     const t = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(t);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(t);
+    };
   }, []);
 
   useEffect(() => {

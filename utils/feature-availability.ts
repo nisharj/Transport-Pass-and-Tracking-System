@@ -1,3 +1,5 @@
+export const isDemoMode = process.env.EXPO_PUBLIC_DEMO_MODE !== 'false';
+
 export const featureAvailability = {
   languages: {
     en: true,
@@ -10,6 +12,10 @@ export const featureAvailability = {
     guest: true,
     google: false,
     facebook: false,
+  },
+  payments: {
+    demoWallet: isDemoMode,
+    unverifiedUpi: process.env.EXPO_PUBLIC_ENABLE_UNVERIFIED_UPI === 'true',
   },
 } as const;
 
@@ -33,5 +39,10 @@ export const upcomingFeatureCopy = {
     title: 'Next stop: Facebook Sign-in!',
     message: 'Another way to start your journey is on the way. For now, continue with your phone number or explore Loop as a guest.',
     icon: 'users',
+  },
+  upi: {
+    title: 'UPI checkout disabled in demo',
+    message: 'Unverified external UPI app redirects are disabled during development to prevent unconfirmed tickets. Please use the Demo Loop Wallet for testing.',
+    icon: 'shield',
   },
 } as const;

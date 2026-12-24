@@ -1,4 +1,4 @@
-import { API_BASE } from "./api";
+import { apiFetch } from './api';
 
 export type AdminRoute = {
   id: string;
@@ -10,19 +10,14 @@ export type AdminRoute = {
   distance: string;
   timeColor: string;
   eta: string;
-  status: "On Time" | "Delayed" | "Cancelled";
+  status: 'On Time' | 'Delayed' | 'Cancelled';
   stops: number;
-  occupancy: "Low" | "Medium" | "High";
+  occupancy: 'Low' | 'Medium' | 'High';
   addedAt: string;
 };
 
 export async function loadRoutes(): Promise<AdminRoute[]> {
-  try {
-    const res = await fetch(`${API_BASE}/api/routes`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.map((r: any) => ({ ...r, id: String(r.id) }));
-  } catch {
-    return [];
-  }
+  const data = await apiFetch<AdminRoute[]>('/api/routes');
+  if (!data || !Array.isArray(data)) return [];
+  return data.map((r) => ({ ...r, id: String(r.id) }));
 }

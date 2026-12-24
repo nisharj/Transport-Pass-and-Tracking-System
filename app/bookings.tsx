@@ -1,17 +1,19 @@
 import { TransitSheet, useTransitLayout, Masthead, transit } from '@/components/transit';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Modal, Linking, AppState,
+  StatusBar, Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
+import { UpcomingFeatureModal } from "@/components/upcoming-feature-modal";
+import { featureAvailability, upcomingFeatureCopy } from "../utils/feature-availability";
 import { walletStore, bookingStore, hydrateStores, PaidBooking } from "../utils/walletStore";
 import { calculateCancellationRefund } from "../utils/intercity";
-import { LocalizedAlert as Alert, LocalizedText as Text } from "../utils/i18n";
+import { LocalizedAlert as Alert, LocalizedText as Text, useTranslation } from "../utils/i18n";
 
 
 const TABS = ["Active", "Upcoming", "Past"];
@@ -51,14 +53,14 @@ const BOOKINGS = [
 
 export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
   const { columns, compact } = useTransitLayout();
+  const { t } = useTranslation();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("Active");
   const [qrBooking, setQrBooking] = useState<any>(null);
   const [payBooking, setPayBooking] = useState<any>(null);
   const [cancelBooking, setCancelBooking] = useState<PaidBooking | null>(null);
   const [paidBookings, setPaidBookings] = useState<PaidBooking[]>(bookingStore.paid);
-  const pendingPayRef = useRef<any>(null);
-  const appStateRef = useRef(AppState.currentState);
+  const [upiDisabledModal, setUpiDisabledModal] = useState(false);
 
   useEffect(() => {
     void hydrateStores().then(() => setPaidBookings([...bookingStore.paid]));
@@ -68,44 +70,36 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
     };
   }, []);
 
-  // When user returns from GPay, mark booking as paid and show QR
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (next) => {
-      if (appStateRef.current.match(/inactive|background/) && next === "active") {
-        if (pendingPayRef.current) {
-          const b = pendingPayRef.current;
-          pendingPayRef.current = null;
-          const now = new Date();
-          const txnRef = "TXN" + Date.now().toString().slice(-8);
-          const paid: PaidBooking = {
-            ...b,
-            paidAt: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            txnRef,
-            tab: b.tab,
-          };
-          bookingStore.add(paid);
-          setPayBooking(null);
-          setQrBooking(paid);
-        }
-      }
-      appStateRef.current = next;
-    });
-    return () => sub.remove();
-  }, []);
+  const handleUpiUnavailable = () => {
+    if (!featureAvailability.payments.unverifiedUpi) {
+      setPayBooking(null);
+      setUpiDisabledModal(true);
+    }
+  };
 
-  const handleGPay = async (booking: any) => {
-    const amt = booking.fare.replace("₹", "");
-    const upi = walletStore.linkedUpi;
-    const note = encodeURIComponent(`Loop Ticket ${booking.pnr}`);
-    const upiUrl = `upi://pay?pa=${upi}&pn=Loop&am=${amt}&cu=INR&tn=${note}`;
-    const intentUrl = `intent://pay?pa=${upi}&pn=Loop&am=${amt}&cu=INR&tn=${note}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`;
-    pendingPayRef.current = booking;
-    Linking.openURL(intentUrl).catch(() =>
-      Linking.openURL(upiUrl).catch(() => {
-        pendingPayRef.current = null;
-        Alert.alert("No UPI App Found", "Please install Google Pay or any UPI app.");
-      })
-    );
+  const handleDemoWalletPay = (booking: any) => {
+    const amt = Number(String(booking.fare).replace(/[^0-9.]/g, "")) || 0;
+    if (amt <= 0) return;
+    if (walletStore.balance < amt) {
+      Alert.alert("Insufficient Balance", "Please top up your wallet.");
+      return;
+    }
+    const now = new Date();
+    const paid: PaidBooking = {
+      ...booking,
+      paidAt: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      txnRef: "TXN" + Date.now().toString().slice(-8),
+      tab: booking.tab,
+      paymentMethod: "Wallet",
+      farePaidNumeric: amt,
+    };
+    const result = walletStore.payBookingFromWallet(amt, paid);
+    if (!result.ok) {
+      Alert.alert("Insufficient Balance", "Please top up your wallet.");
+      return;
+    }
+    setPayBooking(null);
+    setQrBooking(paid);
   };
 
   const isPaid = (id: string) => bookingStore.has(id);
@@ -132,7 +126,10 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
 
       <Masthead style={styles.hero}>
         <View style={styles.heroHeader}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack ?? (() => router.back())}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/choose")))}
+          >
             <Ionicons name="arrow-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.heroTitle}>My Bookings</Text>
@@ -174,7 +171,7 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
             <MaterialCommunityIcons name="ticket-outline" size={56} color="#CBD5E1" />
             <Text style={styles.emptyTitle}>No {activeTab} bookings</Text>
             <Text style={styles.emptySub}>Book a ticket to see it here</Text>
-            <TouchableOpacity style={styles.bookNowBtn}>
+            <TouchableOpacity style={styles.bookNowBtn} onPress={() => router.push("/choose")}>
               <Text style={styles.bookNowText}>Book Now</Text>
             </TouchableOpacity>
           </View>
@@ -248,10 +245,20 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
                   <Text style={styles.payAmtLabel}>Amount to Pay</Text>
                   <Text style={styles.payAmtValue}>{payBooking.fare}</Text>
                   <Text style={styles.payAmtRoute}>Route {payBooking.route} · {payBooking.from} → {payBooking.to}</Text>
-                  <Text style={styles.payAmtUpi}>To: {walletStore.linkedUpi}</Text>
+                  <Text style={styles.payAmtUpi}>{`${t("Available Balance")}: ₹${walletStore.balance}`}</Text>
                 </LinearGradient>
 
-                <TouchableOpacity style={styles.gpayDirectBtn} onPress={() => handleGPay(payBooking)} activeOpacity={0.85}>
+                <TouchableOpacity
+                  style={[styles.gpayDirectBtn, { borderColor: transit.blue, marginBottom: 10 }]}
+                  onPress={() => handleDemoWalletPay(payBooking)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="wallet" size={22} color={transit.blue} />
+                  <Text style={[styles.gpayDirectText, { color: transit.blue }]}>{`${t("Pay")} ${payBooking.fare} (${t("Loop Wallet")})`}</Text>
+                  <Ionicons name="arrow-forward" size={20} color={transit.blue} />
+                </TouchableOpacity>
+
+                <TouchableOpacity style={[styles.gpayDirectBtn, { opacity: 0.65 }]} onPress={handleUpiUnavailable} activeOpacity={0.85}>
                   <View style={styles.gpayLogoRow}>
                     <Text style={[styles.gpayLetter, { color: "#4285F4" }]}>G</Text>
                     <Text style={[styles.gpayLetter, { color: "#EA4335" }]}>P</Text>
@@ -259,11 +266,11 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
                     <Text style={[styles.gpayLetter, { color: "#34A853" }]}>y</Text>
                   </View>
                   <Text style={styles.gpayDirectText}>Pay {payBooking.fare} via Google Pay</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#1A73E8" />
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: transit.muted }}>Coming soon</Text>
                 </TouchableOpacity>
 
                 <Text style={styles.payNote}>
-                  You’ll be redirected to Google Pay. Once payment is done, return here to get your E-Ticket.
+                  External UPI redirects are disabled in demo mode until backend payment verification is active.
                 </Text>
               </>
             )}
@@ -326,6 +333,16 @@ export default function BookingsScreen({ onBack }: { onBack?: () => void }) {
           </TransitSheet>
         </View>
       </Modal>
+
+      {upiDisabledModal && (
+        <UpcomingFeatureModal
+          visible
+          title={upcomingFeatureCopy.upi.title}
+          message={upcomingFeatureCopy.upi.message}
+          icon={upcomingFeatureCopy.upi.icon}
+          onDismiss={() => setUpiDisabledModal(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }

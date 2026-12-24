@@ -7,7 +7,7 @@ import { Ionicons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { buildMapHTML } from '../../utils/busMapHtml';
-import { walletStore } from '../../utils/walletStore';
+import { hydrateStores, walletStore, type PaidBooking } from '../../utils/walletStore';
 import { LocalizedAlert as Alert, LocalizedText as Text } from '../../utils/i18n';
 
 const JKN_STOPS = [
@@ -79,6 +79,37 @@ const BUS_ROUTES: Record<string, { lat: number; lng: number; stop: string }[]> =
 const OCCUPANCY_COLOR: Record<string, string> = { Low: '#10B981', Medium: '#F59E0B', High: '#EF4444' };
 const OCCUPANCY_PCT: Record<string, number> = { Low: 30, Medium: 65, High: 90 };
 
+function buildBusWalletBooking(params: {
+  busId?: string;
+  number?: string;
+  from: string;
+  dest: string;
+  fare: number;
+  stopsCount: number;
+}): PaidBooking {
+  const ts = Date.now();
+  const now = new Date(ts);
+  const stamp = ts.toString().slice(-8);
+  return {
+    id: `BUS_${params.busId ?? '1'}_${ts}`,
+    route: params.number ?? '—',
+    from: params.from,
+    to: params.dest,
+    date: now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+    time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    seat: '—',
+    fare: `\u20B9${params.fare}`,
+    status: 'Active',
+    pnr: `RW${stamp}`,
+    stops: params.stopsCount,
+    tab: 'Active',
+    paidAt: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    txnRef: `TXN${stamp}`,
+    farePaidNumeric: params.fare,
+    paymentMethod: 'Wallet',
+  };
+}
+
 function createSheetPanResponder(
   height: number,
   expanded: boolean,
@@ -113,21 +144,20 @@ export default function BusDetailScreen() {
 
   const [from, dest] = route?.split(' \u2192 ') ?? ['Source', 'Destination'];
 
-  // Trim route to only the segment between the user's chosen from→dest stops
-  const findClosestIdx = (name: string) => {
-    const q = name.toLowerCase();
-    const exact = routeCoords.findIndex(c => c.stop.toLowerCase().includes(q) || q.includes(c.stop.toLowerCase()));
-    return exact >= 0 ? exact : -1;
-  };
-  const fromIdx = findClosestIdx(from);
-  const destIdx = findClosestIdx(dest);
-  const startIdx = fromIdx >= 0 ? fromIdx : 0;
-  const endIdx   = destIdx >= 0 ? destIdx : routeCoords.length - 1;
-  // If dest comes before from in the array, reverse the slice
-  const directedCoords = startIdx <= endIdx
-    ? routeCoords.slice(startIdx, endIdx + 1)
-    : routeCoords.slice(endIdx, startIdx + 1).reverse();
-  const activeCoords = directedCoords.length >= 2 ? directedCoords : routeCoords;
+  const activeCoords = useMemo(() => {
+    const findClosestIdx = (name: string) => {
+      const q = name.toLowerCase();
+      return routeCoords.findIndex(c => c.stop.toLowerCase().includes(q) || q.includes(c.stop.toLowerCase()));
+    };
+    const fromIdx = findClosestIdx(from);
+    const destIdx = findClosestIdx(dest);
+    const startIdx = fromIdx >= 0 ? fromIdx : 0;
+    const endIdx = destIdx >= 0 ? destIdx : routeCoords.length - 1;
+    const directedCoords = startIdx <= endIdx
+      ? routeCoords.slice(startIdx, endIdx + 1)
+      : routeCoords.slice(endIdx, startIdx + 1).reverse();
+    return directedCoords.length >= 2 ? directedCoords : routeCoords;
+  }, [routeCoords, from, dest]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -161,6 +191,10 @@ export default function BusDetailScreen() {
   const RUPEE = '\u20B9';
   const FARE = 10;
 
+  useEffect(() => {
+    void hydrateStores();
+  }, []);
+
   const handlePinKey = (k: string) => {
     if (k === '⌫') { setPinEntry(p => p.slice(0, -1)); return; }
     const next = (pinEntry + k).slice(0, 4);
@@ -169,26 +203,43 @@ export default function BusDetailScreen() {
     if (!walletStore.verifyPin(next)) {
       Alert.alert('Wrong PIN', 'Incorrect PIN. Try again.'); setPinEntry(''); return;
     }
-    if (walletStore.balance < FARE) {
-      Alert.alert('Insufficient Balance', 'Please top up your wallet.'); setPinEntry(''); setPinModal(false); return;
+    const booking = buildBusWalletBooking({
+      busId: id,
+      number,
+      from,
+      dest,
+      fare: FARE,
+      stopsCount: Number(stops) || activeCoords.length,
+    });
+    const result = walletStore.payBookingFromWallet(FARE, booking);
+    if (!result.ok) {
+      Alert.alert(
+        result.reason === 'insufficient_balance' ? 'Insufficient Balance' : 'Payment Failed',
+        result.reason === 'insufficient_balance' ? 'Please top up your wallet.' : 'Could not record booking.'
+      );
+      setPinEntry('');
+      setPinModal(false);
+      return;
     }
-    walletStore.deduct(FARE);
     setPaid(true);
     setPinEntry('');
     setPinModal(false);
-    Alert.alert('Payment Successful', `${RUPEE}${FARE} paid from wallet!`);
+    Alert.alert('Payment Successful', `${RUPEE}${FARE} paid from wallet! PNR: ${booking.pnr}`);
   };
 
   const isDelayed = status === 'Delayed';
 
   const progress = (busIndex / (activeCoords.length - 1)) * 100;
-  const mapHTML = buildMapHTML(activeCoords, activeCoords[Math.floor(activeCoords.length / 2)], number ?? '?');
+  const mapHTML = useMemo(
+    () => buildMapHTML(activeCoords, activeCoords[Math.floor(activeCoords.length / 2)], number ?? '?'),
+    [activeCoords, number]
+  );
 
   return (
     <View style={styles.container}>
       <WebView ref={webRef} style={styles.map} source={{ html: mapHTML }} scrollEnabled={false} javaScriptEnabled originWhitelist={['*']} />
 
-      <TouchableOpacity style={[styles.backBtn, { top: insets.top + 12, left: insets.left + 16 }]} onPress={() => router.back()}>
+      <TouchableOpacity style={[styles.backBtn, { top: insets.top + 12, left: insets.left + 16 }]} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}>
         <Feather name="arrow-left" size={20} color="#fff" />
       </TouchableOpacity>
 

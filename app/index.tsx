@@ -2,14 +2,26 @@ import { usePathname, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { CityBus, Masthead } from '@/components/transit';
+import { hydrateSession } from '@/utils/session';
 
 export default function SplashScreen() {
   const router = useRouter();
   const pathname = usePathname();
   useEffect(() => {
     if (pathname !== '/') return;
-    const timer = setTimeout(() => router.replace({ pathname: '/home', params: { guest: 'true' } }), 950);
-    return () => clearTimeout(timer);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void hydrateSession().then((session) => {
+        if (cancelled) return;
+        router.replace(
+          session.isGuest ? { pathname: '/choose', params: { guest: 'true' } } : '/choose'
+        );
+      });
+    }, 950);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [pathname, router]);
 
   return (

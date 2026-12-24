@@ -135,7 +135,10 @@ export default function TripPlannerScreen({ onBack }: { onBack?: () => void }) {
 
       <Masthead style={s.hero}>
         <View style={s.heroHeader}>
-          <TouchableOpacity style={s.backBtn} onPress={onBack ?? (() => router.back())}>
+          <TouchableOpacity
+            style={s.backBtn}
+            onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/home")))}
+          >
             <Ionicons name="arrow-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={s.heroTitle}>Trip Planner</Text>

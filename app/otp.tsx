@@ -6,11 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput } from '../utils/i18n';
+import { LocalizedAlert as Alert, LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from '../utils/i18n';
+import { sessionStore } from '../utils/session';
 
 
 export default function OtpScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { compact } = useTransitLayout();
   const { phone } = useLocalSearchParams();
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -54,7 +56,7 @@ export default function OtpScreen() {
     setOtp(['', '', '', '', '', '']);
     inputs.current[0]?.focus();
     startTimer();
-    Alert.alert('OTP Sent', `A new code was sent to +91 ${phone}`);
+    Alert.alert('OTP Sent', `${t('A new code was sent to')} +91 ${phone ?? ''}`);
   };
 
   const isComplete = otp.every(d => d !== '');
@@ -114,7 +116,10 @@ export default function OtpScreen() {
           style={[styles.button, !isComplete && styles.buttonDisabled]}
           activeOpacity={0.85}
           disabled={!isComplete}
-          onPress={() => router.replace('/home')}
+          onPress={() => {
+            void sessionStore.setDemoPhoneSignedIn(String(phone ?? ''));
+            router.replace('/choose');
+          }}
         >
           <LinearGradient
             colors={isComplete ? transit.action : ["#BDD5D9", "#BDD5D9"]}

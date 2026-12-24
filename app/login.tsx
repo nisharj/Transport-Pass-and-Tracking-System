@@ -1,4 +1,4 @@
-import { useTransitLayout, Masthead, transit, CityBus } from '@/components/transit';
+import { useTransitLayout, useHydrated, Masthead, transit, CityBus } from '@/components/transit';
 import React, { useState } from 'react';
 import {
   Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
@@ -10,6 +10,7 @@ import { useRouter } from 'expo-router';
 import { UpcomingFeatureModal } from '@/components/upcoming-feature-modal';
 import { featureAvailability, upcomingFeatureCopy } from '@/utils/feature-availability';
 import { LocalizedText as Text, useTranslation } from '@/utils/i18n';
+import { sessionStore } from '@/utils/session';
 
 const LANGUAGES = [
   { code: 'en', label: 'English', native: 'A', enabled: featureAvailability.languages.en },
@@ -84,10 +85,11 @@ export default function LoopOnboarding() {
   const [upcomingFeature, setUpcomingFeature] = useState<keyof typeof upcomingFeatureCopy | null>(null);
   const router = useRouter();
   const { compact } = useTransitLayout();
+  const hydrated = useHydrated();
   const { width, fontScale } = useWindowDimensions();
-  const twoColumn = width >= 900 * Math.max(fontScale, 1);
-  const desktop = width >= 1024 * Math.max(fontScale, 1);
-  const tabletStack = width >= 768 && !twoColumn;
+  const twoColumn = hydrated && width >= 900 * Math.max(fontScale, 1);
+  const desktop = hydrated && width >= 1024 * Math.max(fontScale, 1);
+  const tabletStack = hydrated && width >= 768 && !twoColumn;
   const brandPadding = Math.max(28, Math.min(72, width * 0.045));
   const formPadding = Math.max(20, Math.min(56, width * 0.025));
   const illustrationWidth = Math.min(width * (desktop ? 0.34 : 0.3), desktop ? 440 : 320);
@@ -158,7 +160,10 @@ export default function LoopOnboarding() {
       <AuthAction
         style={styles.secondaryButton}
         accessibilityLabel="Continue as guest"
-        onPress={() => router.replace({ pathname: '/home', params: { guest: 'true' } })}
+        onPress={() => {
+          void sessionStore.setGuest();
+          router.replace({ pathname: '/choose', params: { guest: 'true' } });
+        }}
       >
         <View style={styles.buttonLeft}>
           <View style={styles.guestIconCircle}>

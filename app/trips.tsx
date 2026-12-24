@@ -61,11 +61,14 @@ export default function MyTripsScreen({ onBack }: { onBack?: () => void }) {
 
       <Masthead style={styles.hero}>
         <View style={styles.heroHeader}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack ?? (() => router.back())}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/choose")))}
+          >
             <Ionicons name="arrow-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.heroTitle}>My Trips</Text>
-          <TouchableOpacity style={styles.backBtn}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.push("/search")}>
             <Ionicons name="search-outline" size={22} color="#fff" />
           </TouchableOpacity>
         </View>
@@ -147,13 +150,24 @@ export default function MyTripsScreen({ onBack }: { onBack?: () => void }) {
                   <Text style={styles.footerStatText}>{trip.stops} stops</Text>
                 </View>
                 {trip.status === "Upcoming" && (
-                  <TouchableOpacity style={styles.trackBtn}>
+                  <TouchableOpacity
+                    style={styles.trackBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/bus/live",
+                        params: { id: trip.id, number: trip.route, route: `${trip.from} → ${trip.to}` },
+                      })
+                    }
+                  >
                     <Ionicons name="navigate" size={13} color="#fff" />
                     <Text style={styles.trackBtnText}>Track</Text>
                   </TouchableOpacity>
                 )}
                 {trip.status === "Completed" && (
-                  <TouchableOpacity style={styles.rebookBtn}>
+                  <TouchableOpacity
+                    style={styles.rebookBtn}
+                    onPress={() => router.push({ pathname: "/search", params: { destination: trip.to, from: trip.from } })}
+                  >
                     <Text style={styles.rebookText}>Rebook</Text>
                   </TouchableOpacity>
                 )}
