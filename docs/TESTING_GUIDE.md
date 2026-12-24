@@ -13,11 +13,19 @@ npx tsc --noEmit
 npx expo export --platform web --output-dir .expo/desktop-preview
 ```
 
-### Automated Unit Tests (Node Test Runner)
-After building/running Phase 1 unit tests:
+### Automated Backend Tests (Spring Boot + PostgreSQL)
+Run from `D:\Works\app\Loop\backend`:
 
 ```powershell
-node --test tests/phase0-phase1.test.mjs
+.\mvnw.cmd test
+```
+
+Tests run against real PostgreSQL via `EmbeddedPostgres` (`2.1.0`) when `LOOP_TEST_DB_URL` is unset, validating all Flyway migrations (`V1`–`V3`), Hibernate `ddl-auto: validate`, registration/duplicate/login, OTP expiry/reuse/cooldown/attempts, refresh rotation/reuse/logout, web cookie + CSRF protection, RBAC/agency isolation, rate limiting, and prod SMS safe failure (`PostgresTestcontainersTest` runs when Docker Desktop is running).
+
+### Automated Unit Tests (Node Test Runner)
+
+```powershell
+node --test tests/phase0-phase1.test.mjs tests/phase2-auth.test.mjs
 ```
 
 ### Headless Edge Desktop & Mobile Browser Check
@@ -25,11 +33,30 @@ Run against the exported web bundle (`.expo/desktop-preview`) with Microsoft Edg
 
 ```powershell
 node tests/verify-web-phase1.cjs
+node tests/verify-web-phase2.cjs
 ```
 
 ---
 
-## 2. Manual Testing Instructions (Phase 0 & Phase 1)
+## 2. Starting & Manually Testing Phase 2 (Windows PowerShell)
+
+1. **PostgreSQL Setup (pick one):**
+   - **Option A — Local PostgreSQL 18 service (`localhost:5432`):** Create database `loop_db` and user `loop_user` matching `backend\.env`, then ensure service `postgresql-x64-18` is running.
+   - **Option B — Docker Compose:** Copy `backend\.env.example` to `backend\.env` and run `docker compose -f backend\docker-compose.yml up -d`.
+2. **Start Spring Boot Backend (`dev` profile):**
+   ```powershell
+   Copy-Item backend\.env.example backend\.env -Force
+   # Update DB_PASSWORD and optionally enable LOOP_OTP_DEV_EXPOSE_HINT=true / LOOP_DEV_ADMIN_ENABLED=true in backend\.env
+   .\backend\start-dev.ps1
+   ```
+   Verify health: `Invoke-RestMethod http://localhost:8080/actuator/health` and Swagger UI at `http://localhost:8080/swagger-ui.html`.
+3. **Start Expo Frontend:**
+   - **Web:** `npm run web` (`http://localhost:8081`)
+   - **Android Emulator:** set `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080` in `.env`, then `npm run android`
+   - **Physical Device (LAN):** set `EXPO_PUBLIC_API_BASE_URL=http://<YOUR_PC_LAN_IP>:8080` and add `http://<YOUR_PC_LAN_IP>:8081` to `LOOP_CORS_ALLOWED_ORIGINS` before `npm start`
+4. **Verify Phase 2 Auth Flows:**
+   - Phone OTP on `/login` → **Continue with Phone** → check backend console `[DEV OTP]` log (or dev hint if enabled) → enter OTP → lands on `/choose` signed in cleanly, persists on web reload (`HttpOnly` cookie + `XSRF-TOKEN`) and native restart (`expo-secure-store`).
+   - Portal `/sign-in` → register a passenger (`PASSENGER` → `/choose`), register a travel agency (`AGENCY` → `/agency` showing `PENDING`), sign in as dev admin (`ADMIN` → `/admin` metrics). Confirm passenger screens show zero agency/admin actions and unauthenticated `/agency`/`/admin` visits redirect to `/login`.
 
 ### 2.1 Run the App
 - **Web (Desktop & Narrow Mobile Viewport):**

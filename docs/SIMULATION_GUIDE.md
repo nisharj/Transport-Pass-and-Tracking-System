@@ -1,8 +1,8 @@
 # Loop – Simulation Guide
 
-## 1. Current Client-Side Visual Simulations (Phases 0–1)
+## 1. Current Client-Side Visual Simulations (Phases 0–2)
 
-The existing frontend renders **simulated** movement and schedules when no backend telemetry is connected:
+The existing frontend renders **simulated** movement and schedules when no backend telemetry is connected (kept intentionally isolated from backend authentication and operational trips until Phases 3–6):
 - **City Bus Route Detail (`app/bus/[id].tsx` + `utils/busMapHtml.ts`)**: Fetches real road geometry from OSRM (`router.project-osrm.org`) and smoothly animates a simulated marker along the route.
 - **Live Tracking (`app/bus/live.tsx`)**: Displays an animated Leaflet bus marker on OSRM road geometry with simulated stop state.
 - **Digital Twin (`app/digital-twin.tsx` + `utils/digitalTwinHtml.ts`)**: Displays 6 simulated vehicles with client-side random drift and simulated sensor cards.

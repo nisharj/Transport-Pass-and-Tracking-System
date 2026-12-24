@@ -1,5 +1,5 @@
 import { useTransitLayout, useHydrated, Masthead, transit, CityBus } from '@/components/transit';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
   type StyleProp, type ViewStyle,
@@ -10,7 +10,7 @@ import { useRouter } from 'expo-router';
 import { UpcomingFeatureModal } from '@/components/upcoming-feature-modal';
 import { featureAvailability, upcomingFeatureCopy } from '@/utils/feature-availability';
 import { LocalizedText as Text, useTranslation } from '@/utils/i18n';
-import { sessionStore } from '@/utils/session';
+import { hydrateSession, sessionStore } from '@/utils/session';
 
 const LANGUAGES = [
   { code: 'en', label: 'English', native: 'A', enabled: featureAvailability.languages.en },
@@ -83,7 +83,13 @@ function LoopBrand() {
 export default function LoopOnboarding() {
   const { language, setLanguage, t } = useTranslation();
   const [upcomingFeature, setUpcomingFeature] = useState<keyof typeof upcomingFeatureCopy | null>(null);
+  const [expiredNotice, setExpiredNotice] = useState<string | null>(sessionStore.getSession().sessionExpiredReason ?? null);
   const router = useRouter();
+
+  useEffect(() => {
+    void hydrateSession().then((s) => setExpiredNotice(s.sessionExpiredReason ?? null));
+    return sessionStore.subscribe(() => setExpiredNotice(sessionStore.getSession().sessionExpiredReason ?? null));
+  }, []);
   const { compact } = useTransitLayout();
   const hydrated = useHydrated();
   const { width, fontScale } = useWindowDimensions();
@@ -101,6 +107,13 @@ export default function LoopOnboarding() {
         Track live buses, get real-time updates and travel smarter every day.
       </Text>
 
+      {expiredNotice ? (
+        <View style={styles.expiredBanner}>
+          <Ionicons name="time-outline" size={16} color="#92400E" />
+          <Text style={styles.expiredBannerText}>{expiredNotice}</Text>
+        </View>
+      ) : null}
+
       <AuthAction
         style={styles.primaryButton}
         accessibilityLabel="Continue with phone"
@@ -111,6 +124,21 @@ export default function LoopOnboarding() {
           <Text style={styles.primaryButtonText}>Continue with Phone</Text>
         </View>
         <Feather name="chevron-right" size={20} color={transit.blue} />
+      </AuthAction>
+
+      <AuthAction
+        style={styles.portalButton}
+        accessibilityLabel="Sign in with email or register"
+        onPress={() => router.push('/sign-in')}
+      >
+        <View style={styles.buttonLeft}>
+          <Feather name="mail" size={18} color={transit.night} />
+          <View style={styles.socialTextWrap}>
+            <Text style={styles.googleButtonText}>Sign in with Email / Agency Portal</Text>
+            <Text style={styles.comingSoon}>Passenger password login, agency & admin portal</Text>
+          </View>
+        </View>
+        <Feather name="chevron-right" size={20} color="#66736E" />
       </AuthAction>
 
       <View style={styles.dividerRow}>
@@ -371,7 +399,10 @@ const styles = StyleSheet.create({
   desktopTitle: { fontSize: 32, textAlign: 'left', letterSpacing: -0.6 },
   subtitle: { fontSize: 15, color: '#52645E', textAlign: 'center', lineHeight: 22, marginBottom: 22, paddingHorizontal: 8 },
   desktopSubtitle: { textAlign: 'left', paddingHorizontal: 0, marginBottom: 26, lineHeight: 23 },
-  primaryButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, borderColor: transit.blue, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, marginBottom: 14, backgroundColor: '#fff' },
+  primaryButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, borderColor: transit.blue, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, marginBottom: 10, backgroundColor: '#fff' },
+  portalButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#D8E0DB', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16, marginBottom: 14, backgroundColor: '#F8FAF8' },
+  expiredBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 12, padding: 12, marginBottom: 14 },
+  expiredBannerText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#92400E' },
   buttonLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   primaryButtonText: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: transit.blue },
   dividerRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },

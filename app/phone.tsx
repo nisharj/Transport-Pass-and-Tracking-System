@@ -1,6 +1,6 @@
 import { useTransitLayout, Masthead, transit } from '@/components/transit';
 import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, StatusBar, ScrollView } from 'react-native';
+import { ActivityIndicator, View, TouchableOpacity, StyleSheet, StatusBar, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { LocalizedText as Text, LocalizedTextInput as TextInput, useTranslation } from '../utils/i18n';
 import { UpcomingFeatureModal } from '../components/upcoming-feature-modal';
 import { featureAvailability, upcomingFeatureCopy } from '../utils/feature-availability';
+import { sessionStore } from '../utils/session';
 
 
 export default function PhoneScreen() {
@@ -15,8 +16,33 @@ export default function PhoneScreen() {
   const { t } = useTranslation();
   const { compact } = useTransitLayout();
   const [phone, setPhone] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [upcomingFeature, setUpcomingFeature] = useState<'google' | 'facebook' | null>(null);
   const isValid = phone.length === 10;
+
+  const handleSendOtp = async () => {
+    if (!isValid || submitting) return;
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await sessionStore.requestPhoneOtp(phone);
+      if (!res.ok) {
+        setErrorMsg(res.message);
+        return;
+      }
+      router.push({
+        pathname: '/otp',
+        params: {
+          phone,
+          cooldown: String(res.data.resendCooldownSeconds ?? 30),
+          devHint: res.data.devOtpHint ?? '',
+        },
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -67,19 +93,34 @@ export default function PhoneScreen() {
           <Ionicons name="shield-checkmark-outline" size={12} color={transit.blue} /> Your number is safe and never shared
         </Text>
 
+        {errorMsg && (
+          <View style={styles.errorBox}>
+            <Ionicons name="alert-circle-outline" size={16} color="#B91C1C" />
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          </View>
+        )}
+
         <TouchableOpacity
-          style={[styles.button, !isValid && styles.buttonDisabled]}
+          style={[styles.button, (!isValid || submitting) && styles.buttonDisabled]}
           activeOpacity={0.85}
-          disabled={!isValid}
-          onPress={() => router.push({ pathname: '/otp', params: { phone } })}
+          disabled={!isValid || submitting}
+          onPress={() => {
+            void handleSendOtp();
+          }}
         >
           <LinearGradient
-            colors={isValid ? transit.action : ["#BDD5D9", "#BDD5D9"]}
+            colors={isValid && !submitting ? transit.action : ["#BDD5D9", "#BDD5D9"]}
             style={styles.buttonGrad}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           >
-            <Text style={styles.buttonText}>Send OTP</Text>
-            <Ionicons name="arrow-forward" size={20} color="#fff" />
+            {submitting ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.buttonText}>Send OTP</Text>
+                <Ionicons name="arrow-forward" size={20} color="#fff" />
+              </>
+            )}
           </LinearGradient>
         </TouchableOpacity>
 
@@ -146,7 +187,9 @@ const styles = StyleSheet.create({
   countryText: { fontSize: 15, fontWeight: '700', color: transit.ink },
   input: { flex: 1, paddingHorizontal: 14, paddingVertical: 16, fontSize: 17, fontWeight: '600', color: transit.ink },
   validIcon: { paddingRight: 14 },
-  hint: { fontSize: 12, color: '#64748B', marginBottom: 20 },
+  hint: { fontSize: 12, color: '#64748B', marginBottom: 16 },
+  errorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 12, padding: 12, marginBottom: 16 },
+  errorText: { flex: 1, fontSize: 13, color: '#B91C1C', fontWeight: '600' },
 
   button: { borderRadius: 16, overflow: 'hidden', marginBottom: 20 },
   buttonDisabled: { opacity: 0.7 },

@@ -17,7 +17,7 @@ export default function RootLayout() {
     void hydrateStores();
     void hydrateSession();
   }, []);
-  const auth = ['/phone', '/otp', '/login'].includes(path);
+  const auth = ['/phone', '/otp', '/login', '/sign-in'].includes(path);
   const full = path === '/' || path === '/login' || path.startsWith('/bus/') || path === '/digital-twin';
   return (
     <LanguageProvider>

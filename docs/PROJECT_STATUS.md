@@ -16,13 +16,12 @@ Legend:
 
 - **Node.js:** `v20.19.6` *(Guide p. 2 recommends Node `22.13.x` or later; current environment runs `v20.19.6` cleanly for Expo 57 lint/tsc/export, upgrade recommended before production/CI)*
 - **npm:** `11.6.4`
-- **Baseline `npm ci`:** `0` (`916` packages installed)
-- **Baseline `npm run lint`:** `0` (`0` errors, `1` pre-existing warning in `components/ui/icon-symbol.tsx`)
-- **Baseline `npx tsc --noEmit`:** `0`
-- **Baseline Web Export:** `0` (`20` static routes)
+- **Java / Maven:** Temurin OpenJDK `25.0.5.1` (`--release 21` target, Spring Boot `3.5.7`), Apache Maven `3.9.11` with Maven Wrapper (`backend/mvnw.cmd`)
+- **PostgreSQL / Docker:** Local PostgreSQL `18.6` Windows service (`postgresql-x64-18`) running on `localhost:5432` (credentials configured in `backend/.env`); `EmbeddedPostgres` (`2.1.0`) executes automated backend PostgreSQL tests; Docker CLI `28.4.0` installed (Docker Desktop daemon stopped locally during Phase 2 run)
 - **Current `npm run lint`:** `0` (`0` errors, `0` warnings)
 - **Current `npx tsc --noEmit`:** `0`
-- **Current Web Export:** `0` (`21` static routes including `/choose`)
+- **Current Web Export:** `0` (`25` static routes including `/choose`, `/sign-in`, `/agency`, `/admin`, `/profile`)
+- **Current Backend `.\mvnw.cmd test`:** `0` (`12` tests run against Embedded PostgreSQL, `0` failures, `0` errors; `1` Docker-only Testcontainers test skipped cleanly while Docker Desktop daemon is stopped)
 
 ---
 
@@ -74,12 +73,38 @@ Legend:
 
 ---
 
+## Phase 2 – Backend and Authentication
+
+| Task ID | Phase | Description | Dependencies | Files Modified / Created | Status |
+|---|---|---|---|---|---|
+| **P2-01** | Phase 2 | Scaffold standalone `backend/` Spring Boot 3.5.7 (Java 21 target) modular monolith with Maven Wrapper (`mvnw`, `mvnw.cmd`), Compose, env template, and PowerShell startup script | Phase 1 | `backend/pom.xml`, `backend/mvnw*`, `backend/.mvn/**`, `backend/docker-compose.yml`, `backend/.env.example`, `backend/start-dev.ps1`, `backend/src/main/resources/application*.yml`, `backend/**/LoopBackendApplication.java` | `[x]` Completed and Verified |
+| **P2-02** | Phase 2 | Author versioned Flyway PostgreSQL migrations `V1`, `V2`, `V3` and map all 23 relational entities with `hibernate.ddl-auto=validate` | P2-01 | `backend/src/main/resources/db/migration/V1..V3*.sql`, JPA entities in `user/`, `auth/`, `agency/`, `driver/`, `vehicle/`, `route/`, `trip/`, `booking/`, `payment/`, `notification/` | `[x]` Completed and Verified |
+| **P2-03** | Phase 2 | Implement JWT access tokens, SHA-256 rotating refresh tokens with reuse-family revocation, web `HttpOnly` cookie + `XSRF-TOKEN` double-submit CSRF protection, rate limiter, BCrypt(12), and `DevAdminBootstrapRunner` (`dev` only) | P2-02 | `security/**`, `config/**`, `common/**`, `auth/AuthService.java`, `auth/AuthRateLimiter.java` | `[x]` Completed and Verified |
+| **P2-04** | Phase 2 | Implement replaceable `OtpProvider` with isolated `@Profile("dev") DevOtpProvider` (expiry, cooldown, single-use, attempt cap) and fail-safe `@Profile("!dev") ProdSmsOtpProvider` | P2-03 | `auth/OtpProvider.java`, `auth/DevOtpProvider.java`, `auth/ProdSmsOtpProvider.java` | `[x]` Completed and Verified |
+| **P2-05** | Phase 2 | Implement REST & Swagger/OpenAPI endpoints (`/api/v1/auth/**`, `/api/v1/users/me`, `/api/v1/agencies/register`, `/api/v1/agencies/me`, `/api/v1/agencies/{agencyId}`, `/api/v1/admin/overview`, `/actuator/health`) with RBAC & `OwnershipGuard` | P2-04 | `auth/AuthController.java`, `user/UserController.java`, `user/AdminController.java`, `agency/AgencyController.java`, `agency/AgencyService.java`, `user/UserService.java` | `[x]` Completed and Verified |
+| **P2-06** | Phase 2 | Integrate Expo frontend auth, `expo-secure-store` (native mobile) + memory/cookie/CSRF transport (web), EN/TA localization, role-scoped `/agency`, `/admin`, `/profile`, `/sign-in`, and live OTP screens while preserving guest & demo wallet isolation | P2-05 | `utils/api.ts`, `utils/session.ts`, `utils/i18n.tsx`, `app/phone.tsx`, `app/otp.tsx`, `app/login.tsx`, `app/sign-in.tsx`, `app/agency.tsx`, `app/admin.tsx`, `app/profile.tsx`, `app/choose.tsx`, `app/home.tsx`, `app/index.tsx`, `app/_layout.tsx`, `components/desktop-transit.web.tsx`, `.env.example`, `.gitignore` | `[x]` Completed and Verified |
+
+### Phase 2 Acceptance Criteria & Verification
+- **Acceptance Criteria:** `backend/` builds and passes Hibernate `ddl-auto: validate` against real PostgreSQL with Flyway `V1`–`V3`; public passenger registration cannot assign `ADMIN`; duplicate registration returns `409`; OTP enforces expiry, single-use, resend cooldown, and max verification attempts (`prod` fails safely when SMS disabled); refresh token rotation invalidates families on reuse; web refresh/logout enforces `HttpOnly` cookie + `X-XSRF-TOKEN` CSRF protection; native stores refresh tokens solely in `expo-secure-store` (never plain `AsyncStorage`); agency ownership prevents cross-tenant reads; passenger UI hides agency/admin routes; Phase 0/1 regression checks stay green.
+- **Test Results:**
+  - `backend\.\mvnw.cmd test`: `12` tests run against Embedded PostgreSQL (`0` failures, `0` errors), covering Flyway `V1`–`V3`, Hibernate `validate`, registration/duplicate/login, OTP expiry/reuse/cooldown/attempts, refresh rotation/reuse/logout, web cookie + CSRF, RBAC & agency isolation, rate limiting, prod SMS safe failure, `/actuator/health`, `/v3/api-docs`. `PostgresTestcontainersTest` (`1` test) skipped cleanly because Docker Desktop daemon is stopped locally.
+  - `npm run lint`: Passed (`0` errors, `0` warnings)
+  - `npx tsc --noEmit`: Passed (`0` errors)
+  - `node --test tests/phase0-phase1.test.mjs tests/phase2-auth.test.mjs`: `9/9` passed (`7` Phase 0–1 regression tests + `2` Phase 2 token storage/CSRF/auto-refresh tests)
+  - `npx expo export --platform web --output-dir .expo/desktop-preview`: Passed (`25` static routes)
+  - `node tests/verify-web-phase1.cjs` & `node tests/verify-web-phase2.cjs`: Passed in headless Edge with `0` runtime/hydration errors
+- **Known Limitations / Remaining Work:**
+  - Docker-backed `PostgresTestcontainersTest` awaits Docker Desktop running; live `spring-boot:run` against local `postgresql-x64-18` requires configuring `backend/.env` DB credentials once before starting the backend for manual runtime testing.
+  - External SMS OTP gateway credentials are pending; `dev` uses `DevOtpProvider` and `prod` fails closed (`503`).
+  - Phase 3 agency fleet/route management and admin approval mutations are intentionally deferred until manual verification of Phase 2.
+
+---
+
 ## Upcoming Phases (Pending)
 
 | Task ID | Phase | Description | Dependencies | Status |
 |---|---|---|---|---|
-| **P2-01..P2-06** | Phase 2 | Separate Spring Boot `backend/` module, PostgreSQL + Flyway migrations, 21 domain entities, JWT access/refresh auth, RBAC (`PASSENGER`, `AGENCY`, `ADMIN`), isolated dev auth adapter | Phase 1 approved | `[ ]` Pending |
-| **P3-01..P3-06** | Phase 3 | Agency registration, vehicle/seat-layout/driver/route/trip forms, admin approval workflow, strict agency isolation, public approved-only search | P2 | `[ ]` Pending |
+| **P3-01..P3-06** | Phase 3 | Agency registration updates, vehicle/seat-layout/driver/route/trip forms, admin approval workflow, strict agency isolation, public approved-only search | Phase 2 approved | `[ ]` Pending |
 | **P4-01..P4-05** | Phase 4 | Remove 6-seat cap, preserve per-seat passenger details, configurable female-adjacent seat policy, transactional `TripSeat`/`SeatHold` locking & expiry | P3 | `[ ]` Pending |
 | **P5-01..P5-05** | Phase 5 | Server fare calc, idempotent checkout & test payment gateway verification, ledger & refund integrity, Coimbatore→Ooty E2E server verification | P4 | `[ ]` Pending |
 | **P6-01..P6-05** | Phase 6 | Dev-only operational trip simulation, controllable clock, 5-min overdue delay detection, STOMP WebSocket + persistent EN/TA deduplicated alerts | P5 | `[ ]` Pending |

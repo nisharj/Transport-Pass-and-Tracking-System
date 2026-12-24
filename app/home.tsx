@@ -629,18 +629,24 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('Open profile')}
                 style={styles.drawerProfile}
-                onPress={() => { setMenuVisible(false); handleTabPress("Profile"); }}
+                onPress={() => {
+                  setMenuVisible(false);
+                  if (session.isAuthenticated) router.push('/profile');
+                  else handleTabPress('Profile');
+                }}
                 activeOpacity={0.78}
               >
                 <View style={styles.drawerAvatar}>
                   <Ionicons name="person" size={22} color={transit.blue} />
                 </View>
                 <View style={styles.drawerProfileDetails}>
-                  <Text style={styles.drawerUserName}>{isGuest ? "Guest traveller" : "Traveller"}</Text>
-                  <Text style={styles.drawerUserSub}>{isGuest ? "Sign in to save your trips" : "Coimbatore, Tamil Nadu"}</Text>
+                  <Text style={styles.drawerUserName}>{isGuest ? 'Guest traveller' : (session.user?.fullName || 'Traveller')}</Text>
+                  <Text style={styles.drawerUserSub}>
+                    {isGuest ? 'Sign in to save your trips' : (session.user?.email || session.user?.phone || 'Coimbatore, Tamil Nadu')}
+                  </Text>
                 </View>
                 <View style={styles.drawerProfileAction}>
-                  <Text style={styles.drawerProfileActionText}>{isGuest ? "Sign in" : "Profile"}</Text>
+                  <Text style={styles.drawerProfileActionText}>{isGuest ? 'Sign in' : 'Profile'}</Text>
                   <Ionicons name="chevron-forward" size={14} color={transit.blue} />
                 </View>
               </TouchableOpacity>
@@ -694,13 +700,19 @@ export default function HomeScreen() {
                   })}
                 </View>
               </View>
-              {isGuest ? (
+              {isGuest && !session.isAuthenticated ? (
                 <TouchableOpacity style={styles.drawerLoginBtn} onPress={() => { setMenuVisible(false); router.replace("/login"); }}>
                   <Feather name="log-in" size={18} color="#fff" />
                   <Text style={styles.drawerLoginText}>Login / Sign Up</Text>
                 </TouchableOpacity>
               ) : (
-                <TouchableOpacity style={styles.drawerLogoutBtn} onPress={() => { setMenuVisible(false); router.replace("/login"); }}>
+                <TouchableOpacity
+                  style={styles.drawerLogoutBtn}
+                  onPress={() => {
+                    setMenuVisible(false);
+                    void sessionStore.logout().then(() => router.replace("/login"));
+                  }}
+                >
                   <Feather name="log-out" size={18} color="#EF4444" />
                   <Text style={styles.drawerLogoutText}>Logout</Text>
                 </TouchableOpacity>

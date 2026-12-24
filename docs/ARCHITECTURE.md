@@ -33,7 +33,8 @@ Loop currently runs as a cross-platform TypeScript application built on **Expo (
 
 ### 1.3 Client State & Persistence
 - **`utils/walletStore.ts`**: Manages `walletStore` (balance, PIN, demo UPI config, ledger entries) and `bookingStore` (paid/cancelled tickets) persisted in `AsyncStorage` (`loop.wallet.state`, `loop.wallet.transactions`, `loop.bookings.paid`). Supports atomic `payBookingFromWallet` rollback semantics and idempotent cancellation refunds.
-- **`utils/session.ts`**: Tracks demo guest/phone-authenticated passenger state in `AsyncStorage` (`loop.demo.session`).
+- **`utils/session.ts`**: Manages authenticated sessions and backwards-compatible demo/guest state. Keeps short-lived JWT access tokens strictly in memory (`inMemoryAccessToken`), stores native mobile refresh tokens encrypted via `expo-secure-store`, relies exclusively on `HttpOnly` cookies + `XSRF-TOKEN` (`X-XSRF-TOKEN`) on web, auto-refreshes expired `401` calls via `utils/api.ts`, and preserves offline guest mode cleanly.
+- **`app/sign-in.tsx`, `app/agency.tsx`, `app/admin.tsx`, `app/profile.tsx`**: Role-aware portal UI cleanly separated from passenger/guest browsing (`/choose`, `/home`, `/intercity/*`).
 - **`utils/i18n.tsx`**: React Context (`LanguageProvider`) persisting `en` / `ta` language choice under `loop.language` and exposing `LocalizedText`, `LocalizedTextInput`, `LocalizedAlert`, and `translate()`.
 - **`utils/intercity.ts`**: Deterministic mock intercity schedule & seat generator, recent search storage (`loop.intercity.recent`), checkout draft persistence (`loop.intercity.draft`), promo validator, and cancellation refund slab calculator.
 
@@ -44,20 +45,22 @@ Loop currently runs as a cross-platform TypeScript application built on **Expo (
 
 ---
 
-## 2. Target Full-Stack Architecture (Phases 2–7 — Planned)
+## 2. Backend Modular Monolith Architecture (`backend/`)
 
-The backend will live in a standalone `backend/` directory so the Expo frontend remains cleanly decoupled:
+The backend lives in a standalone `backend/` module using Spring Boot `3.5.7`, Java 21 compilation target, PostgreSQL + Flyway, Spring Security, and Springdoc OpenAPI (`com.loop.backend`):
 
 ```text
 Expo Client (Mobile + Web)
-   │  REST (HTTPS + JWT Bearer) & WebSocket / STOMP (/ws/websocket)
+   │  REST (HTTPS/HTTP + JWT Bearer; Native: SecureStore Refresh; Web: HttpOnly Cookie + X-XSRF-TOKEN)
    ▼
-Spring Boot 3 (Java 21)
- ├── Security Layer: Spring Security + JWT Access/Refresh Tokens + RBAC (PASSENGER, AGENCY, ADMIN)
- ├── Auth Module: Verified registration/login, refresh rotation, isolated dev adapter
- ├── Fleet & Approval Module: Agency registration, Vehicles, Seat Layouts, Drivers, Routes, Admin Reviews
- ├── Booking & Inventory Module: Transactional seat holds (SeatHold / TripSeat), female-adjacent validation
- ├── Checkout & Ledger Module: Server fare calc, idempotent payment orders, webhook verification, WalletTransaction, Refund
- ├── Operations & Simulation Module: Spring Scheduler (5-min delay detection), TripEvent, Notification, Demo Sim Engine
- └── Persistence: PostgreSQL + Spring Data JPA + Flyway Migrations
+Spring Boot 3.5.7 (Java 21 target)
+ ├── common/       ApiResponse<T>, ApiError, GlobalExceptionHandler, PhoneNormalizer, SensitiveDataRedactor
+ ├── config/       LoopProperties, ClockConfig, OpenApiConfig, DevAdminBootstrapRunner (@Profile("dev"))
+ ├── security/     JwtService, JwtAuthenticationFilter, LoopUserDetailsService, OwnershipGuard, SecurityConfig
+ ├── auth/         AuthController, AuthService, AuthRateLimiter, RefreshToken, OtpChallenge, DevOtpProvider, ProdSmsOtpProvider
+ ├── user/         UserController, AdminController, UserService, User, Role
+ ├── agency/       AgencyController, AgencyService, Agency, AgencyMember, ApprovalRequest
+ └── domain stubs  driver/, vehicle/, route/, trip/, booking/, payment/, notification/ (JPA mappings for V2–V3 schema)
 ```
+
+Real-time WebSocket/STOMP (`/ws/websocket`), agency fleet CRUD, seat holds, payments, and simulation engines remain cleanly separated for Phases 3–7.

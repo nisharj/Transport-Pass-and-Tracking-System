@@ -2,7 +2,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { CityBus, Masthead } from '@/components/transit';
-import { hydrateSession } from '@/utils/session';
+import { hydrateSession, getHomeRouteForRoles } from '@/utils/session';
 
 export default function SplashScreen() {
   const router = useRouter();
@@ -13,6 +13,10 @@ export default function SplashScreen() {
     const timer = setTimeout(() => {
       void hydrateSession().then((session) => {
         if (cancelled) return;
+        if (session.isAuthenticated) {
+          router.replace(getHomeRouteForRoles(session.user?.roles));
+          return;
+        }
         router.replace(
           session.isGuest ? { pathname: '/choose', params: { guest: 'true' } } : '/choose'
         );

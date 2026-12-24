@@ -21,13 +21,24 @@ Base URL is configured via `EXPO_PUBLIC_API_BASE_URL` (defaults to `http://local
 
 ## 2. Planned Backend REST & STOMP APIs (Phases 2–7)
 
-### Phase 2 – Authentication (`/api/v1/auth`, `/api/v1/me`)
-- `POST /api/v1/auth/register` — Register passenger or agency account
-- `POST /api/v1/auth/login` — Verified login issuing access + refresh tokens
-- `POST /api/v1/auth/otp/request` & `POST /api/v1/auth/otp/verify` — Verified OTP flow (isolated `dev` profile adapter when external SMS provider is absent)
-- `POST /api/v1/auth/refresh` — Refresh token rotation
-- `POST /api/v1/auth/logout` — Revoke refresh token
-- `GET /api/v1/me` & `PATCH /api/v1/me` — Read/update current user profile and language (`en`/`ta`)
+### Phase 2 – Implemented REST APIs (`backend/`)
+
+All endpoints return `ApiResponse<T>` (`{ success, data, error, timestamp }`). OpenAPI JSON is served at `GET /v3/api-docs` and Swagger UI at `GET /swagger-ui.html` in `dev` profile (disabled in `prod`).
+
+| Endpoint | Method | Access | Behavior |
+|---|---|---|---|
+| `/actuator/health` | `GET` | Public | Spring Boot health probe (`UP`) |
+| `/api/v1/auth/register` | `POST` | Public | Registers `PASSENGER` (ignores client-supplied roles), sets web cookies (`HttpOnly` refresh + `XSRF-TOKEN`) or returns native refresh token |
+| `/api/v1/auth/login` | `POST` | Public | Email/phone + password login with rate limiting |
+| `/api/v1/auth/otp/request` | `POST` | Public | Issues BCrypt-hashed 6-digit OTP (`DevOtpProvider` in `dev`; fails closed `503` in `prod` if SMS unconfigured) with resend cooldown & rate limit |
+| `/api/v1/auth/otp/verify` | `POST` | Public | Single-use, expiry & max-attempts enforced OTP verification issuing JWT + refresh session |
+| `/api/v1/auth/refresh` | `POST` | Public (Token/Cookie) | Rotates refresh token; revokes entire token family on reuse; enforces `X-XSRF-TOKEN` == `XSRF-TOKEN` when using web cookie |
+| `/api/v1/auth/logout` | `POST` | Public (Token/Cookie/Auth) | Revokes refresh token family and clears auth cookies |
+| `/api/v1/users/me` | `GET`, `PATCH` | Authenticated | Reads/updates `fullName`, `gender`, `preferredLanguage` (`en`/`ta`) |
+| `/api/v1/agencies/register` | `POST` | Public | Creates `AGENCY` user + `PENDING` agency + `OWNER` membership + `ApprovalRequest` |
+| `/api/v1/agencies/me` | `GET` | `ROLE_AGENCY` | Returns authenticated operator's linked agency (`OwnershipGuard`) |
+| `/api/v1/agencies/{agencyId}` | `GET` | `ROLE_AGENCY` & Member | Strict agency ownership isolation (`403` for other agencies) |
+| `/api/v1/admin/overview` | `GET` | `ROLE_ADMIN` | Platform counts (`totalUsers`, `activeUsers`, `totalAgencies`, `pendingAgencies`, `approvedAgencies`, `pendingApprovalRequests`) |
 
 ### Phase 3 – Agency & Admin Operations (`/api/v1/agency/**`, `/api/v1/admin/**`)
 - Agency CRUD (agency-scoped ownership enforced on every endpoint):

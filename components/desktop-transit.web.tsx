@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Link, usePathname } from 'expo-router';
-import type { DashboardProps } from './desktop-transit';
+import { type DashboardProps } from './desktop-transit';
+import { useHydrated } from './transit';
 import { useTranslation } from '@/utils/i18n';
+import { hydrateSession, sessionStore } from '@/utils/session';
 import './desktop-transit.css';
 
 const navLinks = [
@@ -15,42 +17,69 @@ const navLinks = [
 
 export function DesktopNav() {
   const path = usePathname();
+  const hydrated = useHydrated();
   const { t } = useTranslation();
+  const [session, setSession] = useState(sessionStore.getSession());
+
+  useEffect(() => {
+    void hydrateSession().then(setSession);
+    return sessionStore.subscribe(() => setSession(sessionStore.getSession()));
+  }, []);
+
   const isChooser = path === '/choose';
+  const roles = hydrated && session.isAuthenticated ? session.user?.roles ?? [] : [];
+  const isAgencyOnly = roles.includes('AGENCY') && !roles.includes('ADMIN');
+  const isAdmin = roles.includes('ADMIN');
+  const accountHref = hydrated && session.isAuthenticated ? '/profile' : '/login';
+  const accountLabel =
+    hydrated && session.isAuthenticated && session.user?.fullName
+      ? session.user.fullName.split(' ')[0]
+      : t('Account');
+
   return (
     <header className="loop-bar">
       <div className="loop-bar-inner">
-        <Link href="/choose" className="loop-brand" aria-label={t('Loop home')}>
+        <Link href={isAdmin ? '/admin' : isAgencyOnly ? '/agency' : '/choose'} className="loop-brand" aria-label={t('Loop home')}>
           <span className="loop-mark">∞</span>Loop
         </Link>
         {!isChooser && (
           <nav aria-label={t('Main navigation')}>
-            {navLinks.map(([href, label]) => {
-              const active =
-                href === '/home'
-                  ? path === '/home' ||
-                    path === '/search' ||
-                    path === '/trip-planner' ||
-                    path.startsWith('/bus/') ||
-                    path === '/digital-twin'
-                  : href === '/intercity'
-                    ? path === '/intercity' || path.startsWith('/intercity/')
-                    : path === href;
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  className={active ? 'selected' : ''}
-                >
-                  {t(label)}
-                </Link>
-              );
-            })}
+            {isAdmin ? (
+              <Link href="/admin" aria-current={path === '/admin' ? 'page' : undefined} className={path === '/admin' ? 'selected' : ''}>
+                {t('Admin Console')}
+              </Link>
+            ) : isAgencyOnly ? (
+              <Link href="/agency" aria-current={path === '/agency' ? 'page' : undefined} className={path === '/agency' ? 'selected' : ''}>
+                {t('Agency Workspace')}
+              </Link>
+            ) : (
+              navLinks.map(([href, label]) => {
+                const active =
+                  href === '/home'
+                    ? path === '/home' ||
+                      path === '/search' ||
+                      path === '/trip-planner' ||
+                      path.startsWith('/bus/') ||
+                      path === '/digital-twin'
+                    : href === '/intercity'
+                      ? path === '/intercity' || path.startsWith('/intercity/')
+                      : path === href;
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={active ? 'page' : undefined}
+                    className={active ? 'selected' : ''}
+                  >
+                    {t(label)}
+                  </Link>
+                );
+              })
+            )}
           </nav>
         )}
-        <Link href="/login" className="loop-account">
-          <Feather name="user" size={16} /> {t('Account')}
+        <Link href={accountHref} className="loop-account">
+          <Feather name="user" size={16} /> {accountLabel}
         </Link>
       </div>
     </header>

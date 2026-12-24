@@ -11,5 +11,8 @@ public interface AgencyMemberRepository extends JpaRepository<AgencyMember, UUID
     @EntityGraph(attributePaths = "agency")
     Optional<AgencyMember> findFirstByUserIdAndActiveTrueOrderByCreatedAtAsc(UUID userId);
 
+    @EntityGraph(attributePaths = "agency")
+    Optional<AgencyMember> findByAgencyIdAndUserIdAndActiveTrue(UUID agencyId, UUID userId);
+
     boolean existsByAgencyIdAndUserIdAndActiveTrue(UUID agencyId, UUID userId);
 }

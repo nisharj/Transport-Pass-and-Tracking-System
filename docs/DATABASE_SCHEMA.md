@@ -1,7 +1,6 @@
 # Loop – Database Schema Specification
 
-> **Status:** Target relational schema for Phase 2–7 (`backend/` with PostgreSQL + Flyway + Spring Data JPA).
-> Currently in Phase 0–1, the frontend persists controlled demo state locally in `AsyncStorage`.
+> **Status:** Flyway PostgreSQL schema (`V1__init_auth_and_users.sql`, `V2__init_agency_and_fleet_schema.sql`, `V3__init_trips_booking_and_ledger_schema.sql`) implemented in `backend/` and validated by Hibernate `ddl-auto: validate`. Auth, Role, Agency, AgencyMember, ApprovalRequest, RefreshToken, and OtpChallenge workflows are active in Phase 2; remaining domain entities (`Driver`, `Vehicle`, `VehicleSeat`, `Route`, `RouteStop`, `Trip`, `TripSeat`, `SeatHold`, `Booking`, `BookingPassenger`, `Payment`, `Ticket`, `Refund`, `WalletTransaction`, `TripEvent`, `Notification`) are mapped and ready for Phases 3–7.
 
 ---
 
@@ -31,10 +30,12 @@ Role ──< User ──< AgencyMember >── Agency
 - **`roles` (`Role`)**
   - `id` (PK), `name` (`PASSENGER`, `AGENCY`, `ADMIN`, unique)
 - **`users` (`User`)**
-  - `id` (UUID PK), `phone` (unique, nullable for admin email), `email` (unique, nullable), `password_hash`, `full_name`, `gender` (`MALE`, `FEMALE`, `OTHER`, `UNSPECIFIED`), `preferred_language` (`en`, `ta`), `status` (`ACTIVE`, `SUSPENDED`), `created_at`, `updated_at`
-  - Join/FK: `user_roles` (`user_id`, `role_id` unique)
-- **`refresh_tokens`**
-  - `id` (UUID PK), `user_id` (FK → `users`), `token_hash` (unique), `expires_at`, `revoked_at`, `created_at`
+  - `id` (UUID PK), `phone` (unique, nullable for admin email), `email` (unique, nullable), `password_hash`, `full_name`, `gender` (`MALE`, `FEMALE`, `OTHER`, `UNSPECIFIED`), `preferred_language` (`en`, `ta`), `phone_verified`, `email_verified`, `status` (`ACTIVE`, `SUSPENDED`), `created_at`, `updated_at`
+  - Join/FK: `user_roles` (`user_id`, `role_id`, `granted_at`)
+- **`refresh_tokens` (`RefreshToken`)**
+  - `id` (UUID PK), `user_id` (FK → `users`), `family_id` (UUID for token reuse detection), `token_hash` (SHA-256 unique), `client_platform`, `expires_at`, `revoked_at`, `replaced_by_id`, `created_at`
+- **`otp_challenges` (`OtpChallenge`)**
+  - `id` (UUID PK), `phone`, `code_hash` (BCrypt), `attempts`, `max_attempts`, `expires_at`, `consumed_at`, `created_at`
 
 ### 2.2 Agency, Fleet & Approvals (Phase 2–3)
 - **`agencies` (`Agency`)**

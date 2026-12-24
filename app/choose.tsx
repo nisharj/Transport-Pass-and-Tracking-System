@@ -250,13 +250,13 @@ export default function ChooseJourneyScreen() {
               </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t(isGuest ? 'Login' : 'Account')}
-                onPress={() => router.push('/login')}
-                {...(webKeyboardActivate(() => router.push('/login')) as object)}
+                accessibilityLabel={t(session.isAuthenticated ? 'Account' : isGuest ? 'Login' : 'Account')}
+                onPress={() => router.push(session.isAuthenticated ? '/profile' : '/login')}
+                {...(webKeyboardActivate(() => router.push(session.isAuthenticated ? '/profile' : '/login')) as object)}
                 style={({ pressed }) => [styles.accountPill, pressed && styles.cardPressed]}
               >
-                <Feather name={isGuest ? 'log-in' : 'user'} size={14} color={transit.night} />
-                <Text style={styles.accountPillText}>{isGuest ? 'Login' : 'Account'}</Text>
+                <Feather name={isGuest && !session.isAuthenticated ? 'log-in' : 'user'} size={14} color={transit.night} />
+                <Text style={styles.accountPillText}>{session.isAuthenticated ? 'Profile' : isGuest ? 'Login' : 'Account'}</Text>
               </Pressable>
             </View>
 

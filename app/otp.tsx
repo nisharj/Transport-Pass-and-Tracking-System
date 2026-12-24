@@ -1,6 +1,6 @@
 import { useTransitLayout, Masthead, transit } from '@/components/transit';
 import React, { useState, useRef, useEffect } from 'react';
-import { View, TouchableOpacity, StyleSheet, StatusBar, ScrollView } from 'react-native';
+import { ActivityIndicator, View, TouchableOpacity, StyleSheet, StatusBar, ScrollView } from 'react-native';
 import type { TextInput as NativeTextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,12 +12,20 @@ import { sessionStore } from '../utils/session';
 
 export default function OtpScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
   const { compact } = useTransitLayout();
-  const { phone } = useLocalSearchParams();
+  const { phone, cooldown, devHint } = useLocalSearchParams<{
+    phone?: string;
+    cooldown?: string;
+    devHint?: string;
+  }>();
+  const initialCooldown = Math.max(5, Number(cooldown) || 30);
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const inputs = useRef<(NativeTextInput | null)[]>([]);
-  const [countdown, setCountdown] = useState(30);
+  const [countdown, setCountdown] = useState(initialCooldown);
+  const [activeDevHint, setActiveDevHint] = useState(typeof devHint === 'string' ? devHint : '');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const startInterval = () => {
@@ -30,8 +38,8 @@ export default function OtpScreen() {
     }, 1000);
   };
 
-  const startTimer = () => {
-    setCountdown(30);
+  const startTimer = (seconds = initialCooldown) => {
+    setCountdown(seconds);
     startInterval();
   };
 
@@ -41,10 +49,12 @@ export default function OtpScreen() {
   }, []);
 
   const handleChange = (val: string, idx: number) => {
+    const cleaned = val.replace(/\D/g, '').slice(-1);
     const next = [...otp];
-    next[idx] = val;
+    next[idx] = cleaned;
     setOtp(next);
-    if (val && idx < 5) inputs.current[idx + 1]?.focus();
+    if (errorMsg) setErrorMsg(null);
+    if (cleaned && idx < 5) inputs.current[idx + 1]?.focus();
   };
 
   const handleKeyPress = (e: any, idx: number) => {
@@ -52,11 +62,40 @@ export default function OtpScreen() {
       inputs.current[idx - 1]?.focus();
   };
 
-  const resend = () => {
+  const resend = async () => {
+    if (submitting) return;
+    setErrorMsg(null);
+    const phoneStr = String(phone ?? '').trim();
+    const res = await sessionStore.requestPhoneOtp(phoneStr);
+    if (!res.ok) {
+      setErrorMsg(res.message);
+      return;
+    }
     setOtp(['', '', '', '', '', '']);
     inputs.current[0]?.focus();
-    startTimer();
-    Alert.alert('OTP Sent', `${t('A new code was sent to')} +91 ${phone ?? ''}`);
+    setActiveDevHint(res.data.devOtpHint ?? '');
+    startTimer(res.data.resendCooldownSeconds ?? 30);
+    Alert.alert('OTP Sent', `${t('A new code was sent to')} +91 ${phoneStr}`);
+  };
+
+  const verifyOtp = async () => {
+    if (!isComplete || submitting) return;
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await sessionStore.verifyPhoneOtp({
+        phone: String(phone ?? ''),
+        otp: otp.join(''),
+        preferredLanguage: language,
+      });
+      if (!res.ok) {
+        setErrorMsg(res.message);
+        return;
+      }
+      router.replace(sessionStore.getPrimaryRoute());
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const isComplete = otp.every(d => d !== '');
@@ -101,33 +140,52 @@ export default function OtpScreen() {
           ))}
         </View>
 
+        {activeDevHint ? (
+          <View style={styles.devHintBox}>
+            <Ionicons name="code-slash-outline" size={16} color={transit.blue} />
+            <Text style={styles.devHintText}>{t('Development OTP')}: {activeDevHint}</Text>
+          </View>
+        ) : null}
+
+        {errorMsg ? (
+          <View style={styles.errorBox}>
+            <Ionicons name="alert-circle-outline" size={16} color="#B91C1C" />
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          </View>
+        ) : null}
+
         <View style={styles.timerRow}>
           <Ionicons name="time-outline" size={14} color={transit.muted} />
           {countdown > 0 ? (
             <Text style={styles.timerText}>Resend OTP in <Text style={styles.timerCount}>{countdown}s</Text></Text>
           ) : (
-            <TouchableOpacity onPress={resend}>
+            <TouchableOpacity onPress={() => { void resend(); }}>
               <Text style={styles.resendLink}>Resend OTP</Text>
             </TouchableOpacity>
           )}
         </View>
 
         <TouchableOpacity
-          style={[styles.button, !isComplete && styles.buttonDisabled]}
+          style={[styles.button, (!isComplete || submitting) && styles.buttonDisabled]}
           activeOpacity={0.85}
-          disabled={!isComplete}
+          disabled={!isComplete || submitting}
           onPress={() => {
-            void sessionStore.setDemoPhoneSignedIn(String(phone ?? ''));
-            router.replace('/choose');
+            void verifyOtp();
           }}
         >
           <LinearGradient
-            colors={isComplete ? transit.action : ["#BDD5D9", "#BDD5D9"]}
+            colors={isComplete && !submitting ? transit.action : ["#BDD5D9", "#BDD5D9"]}
             style={styles.buttonGrad}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           >
-            <Ionicons name="shield-checkmark-outline" size={20} color="#fff" />
-            <Text style={styles.buttonText}>Verify & Continue</Text>
+            {submitting ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Ionicons name="shield-checkmark-outline" size={20} color="#fff" />
+                <Text style={styles.buttonText}>Verify & Continue</Text>
+              </>
+            )}
           </LinearGradient>
         </TouchableOpacity>
 
@@ -168,6 +226,10 @@ const styles = StyleSheet.create({
   timerText: { fontSize: 13, color: '#64748B' },
   timerCount: { color: transit.blue, fontWeight: '700' },
   resendLink: { fontSize: 13, color: transit.blue, fontWeight: '700' },
+  devHintBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: transit.ice, borderWidth: 1, borderColor: '#B8DDE2', borderRadius: 12, padding: 10, marginBottom: 14 },
+  devHintText: { fontSize: 13, fontWeight: '700', color: transit.blue },
+  errorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 12, padding: 10, marginBottom: 14 },
+  errorText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#B91C1C' },
 
   button: { borderRadius: 16, overflow: 'hidden', marginBottom: 16 },
   buttonDisabled: { opacity: 0.7 },

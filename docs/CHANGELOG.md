@@ -2,6 +2,21 @@
 
 All notable changes to **Loop – Transport Pass and Tracking System** are documented in this file.
 
+## [Phase 2] – 2026-12-24
+
+### Added
+- Standalone `backend/` Spring Boot `3.5.7` (Java 21 release target) modular monolith organized into `auth`, `user`, `agency`, `vehicle`, `driver`, `route`, `trip`, `booking`, `payment`, `notification`, `security`, `config`, and `common` packages with Maven Wrapper (`mvnw`, `mvnw.cmd`), `docker-compose.yml`, `.env.example`, and `start-dev.ps1`.
+- Flyway PostgreSQL migrations `V1__init_auth_and_users.sql`, `V2__init_agency_and_fleet_schema.sql`, and `V3__init_trips_booking_and_ledger_schema.sql` plus full JPA entity mappings across all 23 tables verified under `hibernate.ddl-auto=validate`.
+- Authentication & RBAC APIs (`POST /api/v1/auth/register`, `/login`, `/otp/request`, `/otp/verify`, `/refresh`, `/logout`, `GET/PATCH /api/v1/users/me`, `POST /api/v1/agencies/register`, `GET /api/v1/agencies/me`, `GET /api/v1/agencies/{agencyId}`, `GET /api/v1/admin/overview`, `GET /actuator/health`) with OpenAPI/Swagger UI (`dev` only).
+- Isolated `DevOtpProvider` (`@Profile("dev")`) and fail-safe `ProdSmsOtpProvider` (`@Profile("!dev")`), sliding-window `AuthRateLimiter`, `@Profile("dev") DevAdminBootstrapRunner`, and `OwnershipGuard` for cross-agency isolation.
+- Expo frontend routes & packages: `expo-secure-store` (`~57.0.4`), `app/sign-in.tsx`, `app/agency.tsx`, `app/admin.tsx`, and `app/profile.tsx`, plus `tests/phase2-auth.test.mjs` and `tests/verify-web-phase2.cjs`.
+- Backend PostgreSQL test suite (`AbstractPostgresIntegrationTest`, `PostgresMigrationsAndSchemaTest`, `AuthAndSecurityIntegrationTest`, `PhoneAndSecurityUnitTest`, `ProdOtpFailureModeTest`, Docker-guarded `PostgresTestcontainersTest`).
+
+### Changed
+- `utils/api.ts` and `utils/session.ts`: Connected frontend to backend auth APIs with in-memory JWT access tokens, `expo-secure-store` refresh storage on native, `HttpOnly` cookie + `XSRF-TOKEN`/`X-XSRF-TOKEN` double-submit CSRF protection on web, automatic 401 silent refresh retry, and resilient offline guest fallback.
+- `app/phone.tsx`, `app/otp.tsx`, `app/login.tsx`, `app/choose.tsx`, `app/home.tsx`, `app/index.tsx`, `app/_layout.tsx`, `components/desktop-transit.web.tsx`, and `utils/i18n.tsx`: Wired real OTP request/verify, role-based navigation, profile management, real logout revocation, EN/TA portal localization, and strict passenger UI separation.
+- `.env.example` & `.gitignore`: Added Web / Android Emulator (`10.0.2.2:8080`) / physical device API guidance and ignored `backend/.env` and `backend/target/`.
+
 ## [Phase 0 & Phase 1] – 2026-12-24
 
 ### Added
