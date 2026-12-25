@@ -54,6 +54,9 @@ public class Route {
     @Column(name = "polyline_geojson", columnDefinition = "TEXT")
     private String polylineGeojson;
 
+    @Column(name = "review_notes", columnDefinition = "TEXT")
+    private String reviewNotes;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_status", nullable = false, length = 32)
     private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
@@ -159,6 +162,14 @@ public class Route {
 
     public void setPolylineGeojson(String polylineGeojson) {
         this.polylineGeojson = polylineGeojson;
+    }
+
+    public String getReviewNotes() {
+        return reviewNotes;
+    }
+
+    public void setReviewNotes(String reviewNotes) {
+        this.reviewNotes = reviewNotes;
     }
 
     public ApprovalStatus getApprovalStatus() {

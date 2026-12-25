@@ -1,6 +1,6 @@
 # Loop – Database Schema Specification
 
-> **Status:** Flyway PostgreSQL schema (`V1__init_auth_and_users.sql`, `V2__init_agency_and_fleet_schema.sql`, `V3__init_trips_booking_and_ledger_schema.sql`) implemented in `backend/` and validated by Hibernate `ddl-auto: validate`. Auth, Role, Agency, AgencyMember, ApprovalRequest, RefreshToken, and OtpChallenge workflows are active in Phase 2; remaining domain entities (`Driver`, `Vehicle`, `VehicleSeat`, `Route`, `RouteStop`, `Trip`, `TripSeat`, `SeatHold`, `Booking`, `BookingPassenger`, `Payment`, `Ticket`, `Refund`, `WalletTransaction`, `TripEvent`, `Notification`) are mapped and ready for Phases 3–7.
+> **Status:** Flyway PostgreSQL schema (`V1__init_auth_and_users.sql`, `V2__init_agency_and_fleet_schema.sql`, `V3__init_trips_booking_and_ledger_schema.sql`, `V4__phase3_operations_and_audit.sql`) implemented in `backend/` and validated by Hibernate `ddl-auto: validate`. Phase 2–3 auth, agencies, drivers, vehicles/seats, routes/stops, approvals, audit logs, and trip scheduling are active; remaining seat-hold locking, checkout/payment ledger, and simulation/notification workflows activate in Phases 4–7.
 
 ---
 

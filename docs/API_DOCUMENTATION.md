@@ -40,21 +40,24 @@ All endpoints return `ApiResponse<T>` (`{ success, data, error, timestamp }`). O
 | `/api/v1/agencies/{agencyId}` | `GET` | `ROLE_AGENCY` & Member | Strict agency ownership isolation (`403` for other agencies) |
 | `/api/v1/admin/overview` | `GET` | `ROLE_ADMIN` | Platform counts (`totalUsers`, `activeUsers`, `totalAgencies`, `pendingAgencies`, `approvedAgencies`, `pendingApprovalRequests`) |
 
-### Phase 3 – Agency & Admin Operations (`/api/v1/agency/**`, `/api/v1/admin/**`)
-- Agency CRUD (agency-scoped ownership enforced on every endpoint):
-  - `POST/GET/PUT /api/v1/agency/profile`
-  - `POST/GET/PUT /api/v1/agency/vehicles` (including `VehicleSeat` layout & paired-seat adjacency)
-  - `POST/GET/PUT /api/v1/agency/drivers`
-  - `POST/GET/PUT /api/v1/agency/routes` (with ordered `RouteStop` boarding/dropping points)
-  - `POST/GET/PATCH /api/v1/agency/trips` (schedule trip, update departure/delay/breakdown/start/complete)
+### Phase 3 – Implemented Agency, Admin & Public Search APIs
+- Agency CRUD (`/api/v1/agency/**`, `ROLE_AGENCY` + strict cross-agency ownership checks):
+  - `GET/PUT /api/v1/agency/profile`, `GET /api/v1/agency/approvals`
+  - `GET/POST/PUT /api/v1/agency/vehicles` (including `VehicleSeat` layout & paired-seat adjacency)
+  - `GET/POST/PUT /api/v1/agency/drivers` (agency-managed records; no user accounts)
+  - `GET/POST/PUT /api/v1/agency/routes` (ordered `RouteStop` boarding/dropping points)
+  - `GET/POST/PATCH /api/v1/agency/trips` (requires approved agency, vehicle, route, and active driver; materializes `TripSeat`s)
   - `GET /api/v1/agency/bookings`, `GET /api/v1/agency/stats`
-- Admin approval workflow (`ROLE_ADMIN` only):
+- Admin approval & moderation (`/api/v1/admin/**`, `ROLE_ADMIN` + self-approval prevention):
   - `GET /api/v1/admin/approvals`
-  - `POST /api/v1/admin/approvals/{id}/approve`
-  - `POST /api/v1/admin/approvals/{id}/reject`
-  - `POST /api/v1/admin/approvals/{id}/request-corrections`
-  - `POST /api/v1/admin/entities/{type}/{id}/suspend` & `.../reactivate`
-  - `GET /api/v1/admin/users`, `GET /api/v1/admin/trips`, `GET /api/v1/admin/bookings`, `GET /api/v1/admin/audit-logs`
+  - `POST /api/v1/admin/approvals/{approvalId}/approve`
+  - `POST /api/v1/admin/approvals/{approvalId}/reject`
+  - `POST /api/v1/admin/approvals/{approvalId}/request-corrections`
+  - `POST /api/v1/admin/entities/{entityType}/{entityId}/suspend` & `.../reactivate`
+  - `GET /api/v1/admin/agencies`, `/vehicles`, `/routes`, `/trips`, `/bookings`, `/users`, `/audit-logs`
+- Public approved trip search (`permitAll`, excludes unapproved/suspended records & private driver/document fields):
+  - `GET /api/v1/trips/search?from=&to=&date=`
+  - `GET /api/v1/trips/{tripId}`
 
 ### Phase 4 – Seat Inventory & Holds (`/api/v1/trips/**`, `/api/v1/holds/**`)
 - `GET /api/v1/trips/search` — Search only approved & non-suspended trips

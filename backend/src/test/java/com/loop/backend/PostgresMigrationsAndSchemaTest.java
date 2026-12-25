@@ -32,7 +32,7 @@ class PostgresMigrationsAndSchemaTest extends AbstractPostgresIntegrationTest {
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE",
                 Integer.class
         );
-        assertEquals(3, appliedCount);
+        assertEquals(4, appliedCount);
 
         assertTrue(roleRepository.findByName(RoleName.PASSENGER).isPresent());
         assertTrue(roleRepository.findByName(RoleName.AGENCY).isPresent());

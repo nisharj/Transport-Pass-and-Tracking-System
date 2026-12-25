@@ -20,12 +20,12 @@ Run from `D:\Works\app\Loop\backend`:
 .\mvnw.cmd test
 ```
 
-Tests run against real PostgreSQL via `EmbeddedPostgres` (`2.1.0`) when `LOOP_TEST_DB_URL` is unset, validating all Flyway migrations (`V1`–`V3`), Hibernate `ddl-auto: validate`, registration/duplicate/login, OTP expiry/reuse/cooldown/attempts, refresh rotation/reuse/logout, web cookie + CSRF protection, RBAC/agency isolation, rate limiting, and prod SMS safe failure (`PostgresTestcontainersTest` runs when Docker Desktop is running).
+Tests run against real PostgreSQL via `EmbeddedPostgres` (`2.1.0`) when `LOOP_TEST_DB_URL` is unset, validating all Flyway migrations (`V1`–`V4`), Hibernate `ddl-auto: validate`, registration/duplicate/login, OTP expiry/reuse/cooldown/attempts, refresh rotation/reuse/logout, web cookie + CSRF protection, RBAC/agency isolation, Phase 3 agency/admin operations & approved search, rate limiting, and prod SMS safe failure (`PostgresTestcontainersTest` runs when Docker Desktop is running).
 
 ### Automated Unit Tests (Node Test Runner)
 
 ```powershell
-node --test tests/phase0-phase1.test.mjs tests/phase2-auth.test.mjs
+node --test tests/phase0-phase1.test.mjs tests/phase2-auth.test.mjs tests/phase3-operations.test.mjs
 ```
 
 ### Headless Edge Desktop & Mobile Browser Check
@@ -34,6 +34,7 @@ Run against the exported web bundle (`.expo/desktop-preview`) with Microsoft Edg
 ```powershell
 node tests/verify-web-phase1.cjs
 node tests/verify-web-phase2.cjs
+node tests/verify-web-phase3.cjs
 ```
 
 ---

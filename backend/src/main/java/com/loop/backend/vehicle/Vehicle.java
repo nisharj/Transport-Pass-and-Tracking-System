@@ -49,6 +49,9 @@ public class Vehicle {
     @Column(name = "documents_ref", columnDefinition = "TEXT")
     private String documentsRef;
 
+    @Column(name = "review_notes", columnDefinition = "TEXT")
+    private String reviewNotes;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_status", nullable = false, length = 32)
     private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
@@ -149,6 +152,14 @@ public class Vehicle {
 
     public void setDocumentsRef(String documentsRef) {
         this.documentsRef = documentsRef;
+    }
+
+    public String getReviewNotes() {
+        return reviewNotes;
+    }
+
+    public void setReviewNotes(String reviewNotes) {
+        this.reviewNotes = reviewNotes;
     }
 
     public ApprovalStatus getApprovalStatus() {

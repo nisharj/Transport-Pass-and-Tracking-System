@@ -2,6 +2,15 @@
 
 All notable changes to **Loop – Transport Pass and Tracking System** are documented in this file.
 
+## [Phase 3] – 2026-12-25
+
+### Added
+- Flyway migration `V4__phase3_operations_and_audit.sql` adding `review_notes` to `vehicles` and `routes` plus the immutable `admin_audit_logs` table (`AdminAuditLog`, `AdminAuditLogRepository`).
+- Agency Operations REST API (`/api/v1/agency/**` in `AgencyOperationsController` / `AgencyOperationsService`) for profile updates & resubmission, vehicle/seat-layout CRUD, agency-managed drivers (no login accounts), ordered routes/stops, trip publishing (blocked unless agency, route, and vehicle are approved and driver is active), bookings, and stats with strict `403` cross-agency ownership isolation.
+- Admin Moderation REST API (`/api/v1/admin/**` in `AdminOperationsController` / `AdminOperationsService`) for listing and reviewing approval requests (`approve`, `reject`, `request-corrections`), suspending/reactivating agencies/vehicles/routes, blocking self-approvals, browsing platform entities, and viewing immutable `admin_audit_logs`.
+- Public Approved Trip Search API (`GET /api/v1/trips/search`, `GET /api/v1/trips/{tripId}` in `PublicTripController` / `PublicTripService`) returning only approved, non-suspended trips while keeping driver PII and fleet documents private.
+- Frontend Phase 3 modules & UI: `utils/operationsApi.ts`, `components/portals/StatusBadge.tsx`, full multi-tab `app/agency.tsx` workspace and `app/admin.tsx` moderation console, `utils/intercity.ts` live trip mapping, explicit `No buses found` vs `Retry` vs explicitly labelled `Load Sample Buses (Demo Mode)` in `app/intercity/results.tsx`, Tamil translations in `utils/i18n.tsx`, `Phase3OperationsAndApprovalIntegrationTest`, `tests/phase3-operations.test.mjs`, and `tests/verify-web-phase3.cjs`.
+
 ## [Phase 2] – 2026-12-24
 
 ### Added

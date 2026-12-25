@@ -50,7 +50,7 @@ export default function IntercitySeatsScreen() {
       if (!active) return;
       setBus(found);
       if (found) {
-        setSeats(generateSeatLayout(found));
+        setSeats(found.seats && found.seats.length > 0 ? found.seats : generateSeatLayout(found));
         setBoardingPoint(found.boardingPoints[0] ?? null);
         setDroppingPoint(found.droppingPoints[0] ?? null);
       }

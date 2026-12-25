@@ -1,7 +1,7 @@
 # Loop – Project Status & Progress Tracker
 
-Last Updated: 2026-12-24  
-Baseline Commit: `a3b4ec0` (`main`)  
+Last Updated: 2026-12-25  
+Baseline Commit: `9cc4c8b` (`main`)  
 Reference Guide: `Loop_Team_Build_Guide_v2.pdf`
 
 Legend:
@@ -21,7 +21,7 @@ Legend:
 - **Current `npm run lint`:** `0` (`0` errors, `0` warnings)
 - **Current `npx tsc --noEmit`:** `0`
 - **Current Web Export:** `0` (`25` static routes including `/choose`, `/sign-in`, `/agency`, `/admin`, `/profile`)
-- **Current Backend `.\mvnw.cmd test`:** `0` (`12` tests run against Embedded PostgreSQL, `0` failures, `0` errors; `1` Docker-only Testcontainers test skipped cleanly while Docker Desktop daemon is stopped)
+- **Current Backend `.\mvnw.cmd test`:** `0` (`13` tests run against Embedded PostgreSQL, `0` failures, `0` errors; `1` Docker-only Testcontainers test skipped cleanly while Docker Desktop daemon is stopped)
 
 ---
 
@@ -100,12 +100,34 @@ Legend:
 
 ---
 
+## Phase 3 – Agency and Admin Dashboards
+
+| Task ID | Phase | Description | Dependencies | Files Modified / Created | Status |
+|---|---|---|---|---|---|
+| **P3-01** | Phase 3 | Add Flyway `V4` migration (`review_notes`, `admin_audit_logs`), `AdminAuditLog` entity, and Phase 3 repositories | Phase 2 | `backend/src/main/resources/db/migration/V4__phase3_operations_and_audit.sql`, `agency/AdminAuditLog*.java`, `vehicle/*Repository.java`, `route/*Repository.java`, `driver/DriverRepository.java`, `trip/Trip*Repository.java`, `booking/BookingRepository.java` | `[x]` Completed and Verified |
+| **P3-02** | Phase 3 | Implement agency operations service & REST endpoints (`/api/v1/agency/**`) for profile resubmission, vehicles/seat maps, agency-managed drivers, routes/stops, trips, bookings, and stats with strict cross-tenant ownership checks | P3-01 | `agency/AgencyOperationsController.java`, `agency/AgencyOperationsService.java`, `agency/dto/**`, `vehicle/VehicleAmenitiesCodec.java` | `[x]` Completed and Verified |
+| **P3-03** | Phase 3 | Implement admin moderation service & REST endpoints (`/api/v1/admin/**`) for approve/reject/request-corrections, suspend/reactivate, self-approval blocks, platform listings, and immutable audit logs | P3-01 | `admin/AdminOperationsController.java`, `admin/AdminOperationsService.java`, `admin/dto/**`, `agency/ApprovalPresenter.java` | `[x]` Completed and Verified |
+| **P3-04** | Phase 3 | Implement approved-only public trip search (`GET /api/v1/trips/search`, `GET /api/v1/trips/{tripId}`) excluding unapproved/suspended entities and private driver/fleet documents | P3-02, P3-03 | `trip/PublicTripController.java`, `trip/PublicTripService.java`, `trip/dto/PublicTripResponse.java`, `security/SecurityConfig.java` | `[x]` Completed and Verified |
+| **P3-05** | Phase 3 | Build Agency and Admin portals (`app/agency.tsx`, `app/admin.tsx`), live intercity search integration (`utils/intercity.ts`), explicit Retry/empty/demo-mode handling in `app/intercity/results.tsx`, and EN/TA translations | P3-02, P3-03, P3-04 | `utils/operationsApi.ts`, `components/portals/StatusBadge.tsx`, `app/agency.tsx`, `app/admin.tsx`, `utils/intercity.ts`, `types/intercity.ts`, `app/intercity/results.tsx`, `app/intercity/seats/[busId].tsx`, `utils/i18n.tsx` | `[x]` Completed and Verified |
+| **P3-06** | Phase 3 | Add Phase 3 backend integration tests, Node search/i18n unit tests, and headless Edge offline/retry/demo-mode checks | P3-04, P3-05 | `backend/src/test/java/com/loop/backend/Phase3OperationsAndApprovalIntegrationTest.java`, `PostgresMigrationsAndSchemaTest.java`, `tests/phase3-operations.test.mjs`, `tests/verify-web-phase3.cjs` | `[x]` Completed and Verified |
+
+### Phase 3 Acceptance Criteria & Verification
+- **Acceptance Criteria:** Agencies submit vehicles (type, capacity, layout, amenities, docs), agency-managed drivers (no login accounts), and ordered routes/stops as `PENDING`; cross-agency ID access returns `403`; self-approval is blocked (`403`); unapproved agency/vehicle/route cannot publish a trip; admin approve/reject/request-corrections/suspend/reactivate persist reviewer, timestamp, reason, and audit log; agency can edit and resubmit corrected items; public search returns only approved, non-suspended trips without leaking driver PII or fleet documents; empty backend results render `No buses found`, network failures show `Retry`, and sample buses render only when explicitly triggered in Demo Mode.
+- **Test Results:**
+  - `backend\.\mvnw.cmd test`: `13` tests run against Embedded PostgreSQL (`0` failures, `0` errors), including `Phase3OperationsAndApprovalIntegrationTest` and Flyway `V1`–`V4` validation (`PostgresTestcontainersTest` skipped while Docker daemon is stopped).
+  - `npm run lint` & `npx tsc --noEmit`: Passed (`0` errors, `0` warnings).
+  - `node --test tests/phase0-phase1.test.mjs tests/phase2-auth.test.mjs tests/phase3-operations.test.mjs`: `11/11` passed.
+  - `npx expo export --platform web --output-dir .expo/desktop-preview` & `node tests/verify-web-phase1.cjs`, `verify-web-phase2.cjs`, `verify-web-phase3.cjs`: All passed with `0` runtime exceptions.
+- **Known Limitations / Remaining Work:**
+  - Seat locking/group holds beyond 6 seats and checkout/wallet server verification remain in Phases 4–5.
+
+---
+
 ## Upcoming Phases (Pending)
 
 | Task ID | Phase | Description | Dependencies | Status |
 |---|---|---|---|---|
-| **P3-01..P3-06** | Phase 3 | Agency registration updates, vehicle/seat-layout/driver/route/trip forms, admin approval workflow, strict agency isolation, public approved-only search | Phase 2 approved | `[ ]` Pending |
-| **P4-01..P4-05** | Phase 4 | Remove 6-seat cap, preserve per-seat passenger details, configurable female-adjacent seat policy, transactional `TripSeat`/`SeatHold` locking & expiry | P3 | `[ ]` Pending |
+| **P4-01..P4-05** | Phase 4 | Remove 6-seat cap, preserve per-seat passenger details, configurable female-adjacent seat policy, transactional `TripSeat`/`SeatHold` locking & expiry | Phase 3 approved | `[ ]` Pending |
 | **P5-01..P5-05** | Phase 5 | Server fare calc, idempotent checkout & test payment gateway verification, ledger & refund integrity, Coimbatore→Ooty E2E server verification | P4 | `[ ]` Pending |
 | **P6-01..P6-05** | Phase 6 | Dev-only operational trip simulation, controllable clock, 5-min overdue delay detection, STOMP WebSocket + persistent EN/TA deduplicated alerts | P5 | `[ ]` Pending |
 | **P7-01..P7-05** | Phase 7 | Real vehicle/agency GPS ingestion, stale detection, full automated/concurrency/E2E acceptance run, staging migration & release checklist | P6 | `[ ]` Pending |

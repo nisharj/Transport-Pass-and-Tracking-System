@@ -10,8 +10,8 @@ Primary Requirements Source: `Loop_Team_Build_Guide_v2.pdf`
 |---|---|---|---|
 | **Phase 0** | Project Audit & Stabilization | Baseline audit, disable unverified UPI auto-confirmation, remove leaked personal UPI/LAN endpoints, fix critical wallet/store/location edge bugs | Completed |
 | **Phase 1** | New Homepage & Navigation | Shared chooser `/choose`, separate Local Buses (`/home`) vs Bus Booking (`/intercity`), clean `DesktopNav` & Tamil/English localization | Completed |
-| **Phase 2** | Backend & Authentication | Separate `backend/` Spring Boot + PostgreSQL module, Flyway migrations, JWT access/refresh auth, RBAC (`PASSENGER`, `AGENCY`, `ADMIN`), entities | In Verification (Implemented & Automated Tests Passed) |
-| **Phase 3** | Agency & Admin Dashboards | Agency fleet/driver/seat-layout/route/trip forms, Admin approval workflow (`Pending` → `Approved`/`Rejected`/`Correction Required`), agency isolation | Pending |
+| **Phase 2** | Backend & Authentication | Separate `backend/` Spring Boot + PostgreSQL module, Flyway migrations, JWT access/refresh auth, RBAC (`PASSENGER`, `AGENCY`, `ADMIN`), entities | Completed |
+| **Phase 3** | Agency & Admin Dashboards | Agency fleet/driver/seat-layout/route/trip forms, Admin approval workflow (`Pending` → `Approved`/`Rejected`/`Correction Required`/`Suspended`), agency isolation, approved public search | Implemented & Automated Tests Passed |
 | **Phase 4** | Advanced Seat Booking | Remove 6-seat cap, atomic group seat holds (`TripSeat`/`SeatHold`), concurrency locking, configurable female-adjacent seat policy | Pending |
 | **Phase 5** | Payment, Wallet & Ticketing | Server-side fare calculation, payment order & verification, idempotency keys, PNR/QR verification, cancellation & refunds, Coimbatore→Ooty test | Pending |
 | **Phase 6** | Bus Simulation & Notifications | Demo-only operational trip simulation, configurable clock & 5-minute overdue delay detection, WebSocket/STOMP + persistent EN/TA notifications | Pending |

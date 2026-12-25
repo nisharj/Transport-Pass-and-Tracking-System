@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiFetch } from './api';
+import { apiRequest } from './api';
+import { isDemoMode } from './feature-availability';
 import type {
   BusAmenity,
   BusCategory,
@@ -689,20 +690,162 @@ function buildMockBuses(fromName: string, toName: string, dateIso: string): Inte
   });
 }
 
-// ── Public API Functions (Backend-first with graceful mock fallback) ───────
+// ── Public API Functions (Approved backend trips + explicit Demo Mode) ───
+
+export type IntercitySearchOutcome =
+  | { status: 'ok'; source: 'backend' | 'demo'; buses: IntercityBus[] }
+  | { status: 'error'; message: string; buses: IntercityBus[] };
+
+type PublicTripApiSeat = {
+  id: string;
+  label: string;
+  deck: 'lower' | 'upper';
+  row: number;
+  col: number;
+  kind: 'sleeper' | 'seater';
+  price: number;
+  status: 'available' | 'booked' | 'ladies';
+  isWindow: boolean;
+};
+
+type PublicTripApiResponse = {
+  id: string;
+  operatorName: string;
+  operatorShort: string;
+  operatorColor: string;
+  busType: string;
+  isAC: boolean;
+  isSleeper: boolean;
+  isSeater: boolean;
+  layout: BusLayoutType;
+  hasUpperDeck: boolean;
+  fromCity: string;
+  toCity: string;
+  departureTime: string;
+  arrivalTime: string;
+  departureDisplay: string;
+  arrivalDisplay: string;
+  departureMinutes: number;
+  durationMins: number;
+  durationDisplay: string;
+  arrivesNextDay: boolean;
+  baseFare: number;
+  upperFareDelta: number;
+  rating: number;
+  reviewCount: number;
+  totalSeats: number;
+  seatsAvailable: number;
+  liveTracking: boolean;
+  amenities: string[];
+  busRegNo: string;
+  distanceKm: number;
+  travelDateIso: string;
+  departureIso: string;
+  tripStatus?: string;
+  boardingPoints: IntercityBusPoint[];
+  droppingPoints: IntercityBusPoint[];
+  seats?: PublicTripApiSeat[];
+};
+
+function mapPublicTripToBus(item: PublicTripApiResponse): IntercityBus {
+  const validAmenities: BusAmenity[] = (item.amenities ?? []).filter((a): a is BusAmenity =>
+    ['Live GPS', 'Charging Point', 'Blanket', 'Water Bottle', 'Wi-Fi', 'Emergency SOS'].includes(a)
+  );
+  return {
+    id: String(item.id),
+    operatorName: item.operatorName,
+    operatorShort: item.operatorShort,
+    operatorColor: item.operatorColor || '#006B60',
+    busType: (item.busType as BusCategory) || 'AC Semi-Sleeper (2+2)',
+    isAC: Boolean(item.isAC),
+    isSleeper: Boolean(item.isSleeper),
+    isSeater: Boolean(item.isSeater),
+    layout: item.layout === '1+2' ? '1+2' : '2+2',
+    hasUpperDeck: Boolean(item.hasUpperDeck),
+    fromCity: item.fromCity,
+    toCity: item.toCity,
+    departureTime: item.departureTime,
+    arrivalTime: item.arrivalTime,
+    departureDisplay: item.departureDisplay,
+    arrivalDisplay: item.arrivalDisplay,
+    departureMinutes: Number(item.departureMinutes) || 0,
+    durationMins: Number(item.durationMins) || 60,
+    durationDisplay: item.durationDisplay,
+    arrivesNextDay: Boolean(item.arrivesNextDay),
+    baseFare: Number(item.baseFare) || 0,
+    upperFareDelta: Number(item.upperFareDelta) || 0,
+    rating: Number(item.rating) || 4.5,
+    reviewCount: Number(item.reviewCount) || 0,
+    totalSeats: Number(item.totalSeats) || 0,
+    seatsAvailable: Number(item.seatsAvailable) || 0,
+    liveTracking: Boolean(item.liveTracking),
+    amenities: validAmenities.length > 0 ? validAmenities : ['Emergency SOS'],
+    busRegNo: item.busRegNo,
+    conductorName: 'Agency Support',
+    conductorPhone: '',
+    distanceKm: Number(item.distanceKm) || 0,
+    travelDateIso: item.travelDateIso,
+    departureIso: item.departureIso,
+    tripStatus: item.tripStatus,
+    source: 'backend',
+    boardingPoints: item.boardingPoints ?? [],
+    droppingPoints: item.droppingPoints ?? [],
+    seats: (item.seats ?? []).map((s) => ({
+      id: String(s.id),
+      label: s.label,
+      deck: s.deck === 'upper' ? 'upper' : 'lower',
+      row: Number(s.row),
+      col: Number(s.col),
+      kind: s.kind === 'sleeper' ? 'sleeper' : 'seater',
+      price: Number(s.price),
+      status: s.status === 'booked' ? 'booked' : s.status === 'ladies' ? 'ladies' : 'available',
+      isWindow: Boolean(s.isWindow),
+    })),
+  };
+}
+
+export function generateDemoSampleBuses(from: string, to: string, dateIso: string): IntercityBus[] {
+  return buildMockBuses(from, to, dateIso).map((bus) => ({ ...bus, source: 'demo' as const }));
+}
+
+export async function searchIntercityTrips(
+  from: string,
+  to: string,
+  dateIso: string
+): Promise<IntercitySearchOutcome> {
+  const res = await apiRequest<PublicTripApiResponse[]>(
+    `/api/v1/trips/search?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${encodeURIComponent(dateIso)}`,
+    { skipAuth: true }
+  );
+
+  if (res.ok) {
+    return {
+      status: 'ok',
+      source: 'backend',
+      buses: Array.isArray(res.data) ? res.data.map(mapPublicTripToBus) : [],
+    };
+  }
+
+  return {
+    status: 'error',
+    message: res.message || 'Unable to load buses right now.',
+    buses: [],
+  };
+}
 
 export async function searchIntercityBuses(
   from: string,
   to: string,
   dateIso: string
 ): Promise<IntercityBus[]> {
-  const backend = await apiFetch<IntercityBus[]>(
-    `/api/intercity/buses?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${encodeURIComponent(dateIso)}`
-  );
-  if (backend && Array.isArray(backend) && backend.length > 0) {
-    return backend;
+  const outcome = await searchIntercityTrips(from, to, dateIso);
+  if (outcome.status === 'ok') {
+    return outcome.buses;
   }
-  return buildMockBuses(from, to, dateIso);
+  if (isDemoMode) {
+    return generateDemoSampleBuses(from, to, dateIso);
+  }
+  return [];
 }
 
 export async function getIntercityBusById(
@@ -711,14 +854,18 @@ export async function getIntercityBusById(
   to: string,
   dateIso: string
 ): Promise<IntercityBus | null> {
-  const backend = await apiFetch<IntercityBus>(
-    `/api/intercity/buses/${encodeURIComponent(busId)}?date=${encodeURIComponent(dateIso)}`
+  const res = await apiRequest<PublicTripApiResponse>(
+    `/api/v1/trips/${encodeURIComponent(busId)}`,
+    { skipAuth: true }
   );
-  if (backend && backend.id) {
-    return backend;
+  if (res.ok && res.data && res.data.id) {
+    return mapPublicTripToBus(res.data);
   }
-  const buses = buildMockBuses(from, to, dateIso);
-  return buses.find((b) => b.id === busId) ?? buses[0] ?? null;
+  if (isDemoMode && busId.startsWith('ic_')) {
+    const buses = generateDemoSampleBuses(from, to, dateIso);
+    return buses.find((b) => b.id === busId) ?? buses[0] ?? null;
+  }
+  return null;
 }
 
 // ── Filtering & Sorting ────────────────────────────────────────────────────

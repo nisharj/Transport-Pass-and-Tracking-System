@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -11,13 +11,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Masthead, TransitSheet, transit, useDesktopWeb } from '@/components/transit';
+import { Masthead, TransitSheet, transit, useDesktopWeb, useHydrated } from '@/components/transit';
+import { isDemoMode } from '@/utils/feature-availability';
 import {
   DEFAULT_FILTERS,
   applyIntercityFilters,
   formatRelativeDateLabel,
+  generateDemoSampleBuses,
   getTodayIso,
-  searchIntercityBuses,
+  searchIntercityTrips,
 } from '@/utils/intercity';
 import type {
   BusAmenity,
@@ -67,30 +69,73 @@ function countActiveFilters(f: IntercityFilterState): number {
 export default function IntercityResultsScreen() {
   const router = useRouter();
   const desktop = useDesktopWeb();
+  const hydrated = useHydrated();
   const params = useLocalSearchParams<{ from?: string; to?: string; date?: string }>();
   const from = params.from ?? 'Coimbatore';
   const to = params.to ?? 'Chennai';
   const dateIso = params.date ?? getTodayIso();
+  const displayFrom = hydrated ? from : 'Coimbatore';
+  const displayTo = hydrated ? to : 'Chennai';
+  const displaySub = hydrated ? `${formatRelativeDateLabel(dateIso)} · ` : '';
 
   const queryKey = `${from}|${to}|${dateIso}`;
   const [buses, setBuses] = useState<IntercityBus[]>([]);
+  const [searchStatus, setSearchStatus] = useState<'ok' | 'error'>('ok');
+  const [searchSource, setSearchSource] = useState<'backend' | 'demo'>('backend');
+  const [errorMessage, setErrorMessage] = useState<string>('');
   const [loadedKey, setLoadedKey] = useState<string>('');
   const loading = loadedKey !== queryKey;
   const [filters, setFilters] = useState<IntercityFilterState>(DEFAULT_FILTERS);
   const [draftFilters, setDraftFilters] = useState<IntercityFilterState>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
 
+  const loadTrips = useCallback(async () => {
+    setLoadedKey('');
+    const outcome = await searchIntercityTrips(from, to, dateIso);
+    if (outcome.status === 'ok') {
+      setBuses(outcome.buses);
+      setSearchStatus('ok');
+      setSearchSource(outcome.source);
+      setErrorMessage('');
+    } else {
+      setBuses([]);
+      setSearchStatus('error');
+      setSearchSource('backend');
+      setErrorMessage(outcome.message);
+    }
+    setLoadedKey(queryKey);
+  }, [from, to, dateIso, queryKey]);
+
   useEffect(() => {
     let active = true;
-    void searchIntercityBuses(from, to, dateIso).then((list) => {
+    void searchIntercityTrips(from, to, dateIso).then((outcome) => {
       if (!active) return;
-      setBuses(list);
+      if (outcome.status === 'ok') {
+        setBuses(outcome.buses);
+        setSearchStatus('ok');
+        setSearchSource(outcome.source);
+        setErrorMessage('');
+      } else {
+        setBuses([]);
+        setSearchStatus('error');
+        setSearchSource('backend');
+        setErrorMessage(outcome.message);
+      }
       setLoadedKey(queryKey);
     });
     return () => {
       active = false;
     };
   }, [from, to, dateIso, queryKey]);
+
+  const handleLoadDemoSample = () => {
+    if (!isDemoMode) return;
+    setBuses(generateDemoSampleBuses(from, to, dateIso));
+    setSearchStatus('ok');
+    setSearchSource('demo');
+    setErrorMessage('');
+    setLoadedKey(queryKey);
+  };
 
   const allOperators = useMemo(
     () => Array.from(new Set(buses.map((b) => b.operatorName))),
@@ -149,10 +194,10 @@ export default function IntercityResultsScreen() {
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.routeTitle}>
-            {from} → {to}
+            {displayFrom} → {displayTo}
           </Text>
           <Text style={styles.routeSub}>
-            {formatRelativeDateLabel(dateIso)} · {visibleBuses.length} services
+            {displaySub}{visibleBuses.length} services
           </Text>
         </View>
         <TouchableOpacity style={styles.iconBtn} onPress={openFilterSheet}>
@@ -232,6 +277,28 @@ export default function IntercityResultsScreen() {
             <ActivityIndicator size="large" color={transit.blue} />
             <Text style={styles.stateText}>Finding best buses for you...</Text>
           </View>
+        ) : searchStatus === 'error' ? (
+          <View style={styles.centerState}>
+            <Ionicons name="cloud-offline-outline" size={56} color="#DC2626" />
+            <Text style={styles.emptyTitle}>Unable to reach Loop bus service</Text>
+            <Text style={styles.stateText}>{errorMessage || 'Check your connection and retry.'}</Text>
+            <View style={styles.errorActions}>
+              <TouchableOpacity style={styles.resetBtn} onPress={() => { void loadTrips(); }}>
+                <Text style={styles.resetBtnText}>Retry</Text>
+              </TouchableOpacity>
+              {isDemoMode && (
+                <TouchableOpacity style={styles.demoBtn} onPress={handleLoadDemoSample}>
+                  <Text style={styles.demoBtnText}>Load Sample Buses (Demo Mode)</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        ) : buses.length === 0 ? (
+          <View style={styles.centerState}>
+            <MaterialCommunityIcons name="bus-alert" size={56} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>No buses found</Text>
+            <Text style={styles.stateText}>No approved buses are scheduled on this route and date.</Text>
+          </View>
         ) : visibleBuses.length === 0 ? (
           <View style={styles.centerState}>
             <MaterialCommunityIcons name="bus-alert" size={56} color="#94A3B8" />
@@ -244,7 +311,14 @@ export default function IntercityResultsScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          visibleBuses.map((bus) => (
+          <>
+            {searchSource === 'demo' && (
+              <View style={styles.demoBanner}>
+                <Ionicons name="flask-outline" size={16} color="#92400E" />
+                <Text style={styles.demoBannerText}>Demo Mode — Sample buses shown because the live server is offline.</Text>
+              </View>
+            )}
+            {visibleBuses.map((bus) => (
             <TouchableOpacity
               key={bus.id}
               style={[styles.card, desktop && styles.cardDesktop]}
@@ -338,7 +412,8 @@ export default function IntercityResultsScreen() {
                 </View>
               </View>
             </TouchableOpacity>
-          ))
+          ))}
+          </>
         )}
       </ScrollView>
 
@@ -536,11 +611,26 @@ const styles = StyleSheet.create({
 
   list: { padding: 14, gap: 12, paddingBottom: 40 },
   listDesktop: { maxWidth: 960, alignSelf: 'center', width: '100%' },
-  centerState: { alignItems: 'center', justifyContent: 'center', paddingTop: 72, gap: 12 },
-  stateText: { color: transit.muted, fontSize: 14 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: transit.ink },
+  centerState: { alignItems: 'center', justifyContent: 'center', paddingTop: 72, gap: 12, paddingHorizontal: 20 },
+  stateText: { color: transit.muted, fontSize: 14, textAlign: 'center' },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: transit.ink, textAlign: 'center' },
+  errorActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 4 },
   resetBtn: { backgroundColor: transit.blue, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 },
   resetBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  demoBtn: { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12 },
+  demoBtnText: { color: '#92400E', fontWeight: '700', fontSize: 13 },
+  demoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  demoBannerText: { flex: 1, fontSize: 12, fontWeight: '700', color: '#92400E' },
 
   card: {
     backgroundColor: '#fff',

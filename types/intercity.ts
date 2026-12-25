@@ -109,8 +109,11 @@ export interface IntercityBus {
   distanceKm: number;
   travelDateIso: string; // YYYY-MM-DD
   departureIso: string; // full ISO timestamp
+  tripStatus?: string;
+  source?: 'backend' | 'demo';
   boardingPoints: IntercityBusPoint[];
   droppingPoints: IntercityBusPoint[];
+  seats?: IntercitySeat[];
 }
 
 export interface IntercityFilterState {
